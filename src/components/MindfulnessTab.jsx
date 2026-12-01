@@ -228,37 +228,36 @@ export default function MindfulnessTab({
 
   return (
     <div className="space-y-6">
-      {/* 10-Minute Urge Surfing & Box Breathing Sanctuary */}
-      <div className="rounded-2xl border border-violet-500/35 bg-violet-500/10 p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2 text-violet-200 font-semibold text-sm">
+      {/* Compact 10-Minute Urge Surfing & Box Breathing Bar */}
+      <div className="rounded-2xl border border-violet-500/25 bg-violet-500/10 px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
+        <div className="space-y-0.5">
+          <div className="flex items-center gap-2 text-violet-200 font-semibold text-xs sm:text-sm">
             <Wind className="h-4 w-4 text-violet-400" />
-            <span>10-Minute Urge Surfing & Box Breathing Pause</span>
+            <span>10-Min Urge Surfing &amp; Box Breathing</span>
           </div>
-          <p className="text-xs text-zinc-300 max-w-2xl">
-            Most cravings and impulses peak like an ocean wave and subside within 10 minutes. Start
-            the pause timer—if you still genuinely want it in 10 minutes, choose consciously without
-            guilt.
-          </p>
-          {surfRunning && (
-            <p className="text-xs font-semibold text-emerald-300 pt-1">
-              🫁 Box Breath Guide: {breathPhase}
+          {surfRunning ? (
+            <p className="text-xs font-semibold text-emerald-300">
+              🫁 {breathPhase}
+            </p>
+          ) : (
+            <p className="text-[11px] text-zinc-400">
+              Pause for 10 minutes when a craving or scroll loop hits.
             </p>
           )}
         </div>
 
-        <div className="flex items-center gap-2.5 shrink-0">
-          <span className="font-mono text-2xl font-bold tabular-nums text-zinc-100">
+        <div className="flex items-center gap-2 shrink-0">
+          <span className="font-mono text-lg font-bold tabular-nums text-zinc-100">
             {String(Math.floor(surfSecs / 60)).padStart(2, '0')}:
             {String(surfSecs % 60).padStart(2, '0')}
           </span>
           <button
             type="button"
             onClick={() => setSurfRunning((r) => !r)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-violet-400 px-3.5 py-2 text-xs font-semibold text-zinc-950 hover:bg-violet-300"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-violet-400 px-3 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-violet-300"
           >
             <Play className="h-3.5 w-3.5" />
-            <span>{surfRunning ? 'Pause' : 'Start 10m Wave'}</span>
+            <span>{surfRunning ? 'Pause' : 'Start Wave'}</span>
           </button>
           <button
             type="button"
@@ -267,7 +266,7 @@ export default function MindfulnessTab({
               setSurfSecs(600);
               setBreathTick(0);
             }}
-            className="rounded-xl border border-zinc-700 bg-zinc-900 p-2 text-zinc-300 hover:bg-zinc-800"
+            className="rounded-xl border border-zinc-700 bg-zinc-900 p-1.5 text-zinc-300 hover:bg-zinc-800"
           >
             <RotateCcw className="h-3.5 w-3.5" />
           </button>

@@ -736,6 +736,45 @@ function SanctuaryShell({ session, aalInfo, signOut }) {
     setActiveTab('coach');
   };
 
+  const handleResetAllLifeData = async () => {
+    setErrorBanner('');
+    const uid = session.user.id;
+    const lifeTables = [
+      'life_coach_messages',
+      'life_coach_threads',
+      'life_joy_logs',
+      'life_hobbies',
+      'life_impulse_logs',
+      'life_chores',
+      'life_pantry_items',
+      'life_meals',
+      'life_workout_logs',
+      'life_workout_templates',
+      'life_daily_checkins',
+      'life_profile',
+    ];
+    try {
+      for (const table of lifeTables) {
+        const { error } = await supabase.from(table).delete().eq('user_id', uid);
+        if (error) throw new Error(`${table}: ${error.message}`);
+      }
+      setProfile(DEFAULT_PROFILE);
+      setCheckins([]);
+      setTemplates([]);
+      setWorkoutLogs([]);
+      setMeals([]);
+      setPantryItems([]);
+      setChores([]);
+      setImpulseLogs([]);
+      setHobbies([]);
+      setJoyLogs([]);
+      setHealthSyncNotice('All LiveLikeAMonk data cleared — ready for a fresh start!');
+      setTimeout(() => setHealthSyncNotice(''), 6000);
+    } catch (err) {
+      setErrorBanner(err?.message || 'Could not clear LiveLikeAMonk data.');
+    }
+  };
+
   const isStarterEmpty =
     !loading &&
     templates.length === 0 &&
@@ -759,10 +798,10 @@ function SanctuaryShell({ session, aalInfo, signOut }) {
   return (
     <div className="min-h-screen bg-[#09090b] text-zinc-100">
       {/* Top Sticky Bar */}
-      <header className="sticky top-0 z-30 border-b border-zinc-800/80 bg-[#09090b]/90 backdrop-blur-md">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 pt-safe pb-3 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400">
+      <header className="sticky top-0 z-30 border-b border-zinc-800/60 bg-[#09090b]/90 backdrop-blur-md">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 pt-safe pb-2.5 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400">
               <Flame className="h-4 w-4" />
             </div>
             <div>
@@ -770,22 +809,22 @@ function SanctuaryShell({ session, aalInfo, signOut }) {
                 <h1 className="text-sm sm:text-base font-bold tracking-tight text-zinc-100">
                   LiveLikeAMonk
                 </h1>
-                <span className="hidden sm:inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium text-emerald-300">
+                <span className="hidden md:inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium text-emerald-300">
                   <ShieldCheck className="h-3 w-3" />
                   {aalInfo.currentLevel === 'aal2' ? 'AAL2 Locked' : 'Owner RLS'}
                 </span>
               </div>
-              <p className="text-[11px] text-zinc-400 hidden sm:block">
+              <p className="text-[11px] text-zinc-400 hidden md:block">
                 Fitness • Whole-Food Nutrition • Calm Space • Joyful Life
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2">
             <button
               type="button"
               onClick={fetchAllData}
-              className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-2 text-zinc-400 hover:text-zinc-200"
+              className="hidden md:inline-flex rounded-xl border border-zinc-800/80 bg-zinc-900/70 p-2 text-zinc-400 hover:text-zinc-200"
               title="Refresh data"
             >
               <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
@@ -793,7 +832,7 @@ function SanctuaryShell({ session, aalInfo, signOut }) {
             <button
               type="button"
               onClick={() => setTheme((t) => saveTheme(t === 'dark' ? 'light' : 'dark'))}
-              className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-2 text-zinc-400 hover:text-zinc-200"
+              className="rounded-xl border border-zinc-800/80 bg-zinc-900/70 p-2 text-zinc-400 hover:text-zinc-200"
               title="Toggle Dark / Light theme"
             >
               {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
@@ -801,11 +840,11 @@ function SanctuaryShell({ session, aalInfo, signOut }) {
             <button
               type="button"
               onClick={() => setBiometricModalOpen(true)}
-              className="relative inline-flex items-center gap-1.5 rounded-xl border border-zinc-800 bg-zinc-900/70 px-3 py-2 text-xs font-medium text-zinc-300 hover:bg-zinc-800"
+              className="hidden md:inline-flex relative items-center gap-1.5 rounded-xl border border-zinc-800/80 bg-zinc-900/70 px-3 py-2 text-xs font-medium text-zinc-300 hover:bg-zinc-800"
               title="Touch ID / Face ID & Auto-Lock"
             >
               <Fingerprint className={`h-3.5 w-3.5 ${hasBiometricEnrolled ? 'text-emerald-400' : ''}`} />
-              <span className="hidden sm:inline">Biometrics</span>
+              <span>Biometrics</span>
               {hasBiometricEnrolled && (
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
               )}
@@ -813,7 +852,7 @@ function SanctuaryShell({ session, aalInfo, signOut }) {
             <button
               type="button"
               onClick={() => triggerScreenLock('Locked manually.')}
-              className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-2 text-zinc-400 hover:text-emerald-400"
+              className="rounded-xl border border-zinc-800/80 bg-zinc-900/70 p-2 text-zinc-400 hover:text-emerald-400"
               title="Lock screen (⌘⇧L)"
             >
               <Lock className="h-4 w-4" />
@@ -821,15 +860,15 @@ function SanctuaryShell({ session, aalInfo, signOut }) {
             <button
               type="button"
               onClick={() => setSettingsOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-800 bg-zinc-900/70 px-3 py-2 text-xs font-medium text-zinc-300 hover:bg-zinc-800"
+              className="hidden md:inline-flex items-center gap-1.5 rounded-xl border border-zinc-800/80 bg-zinc-900/70 px-3 py-2 text-xs font-medium text-zinc-300 hover:bg-zinc-800"
             >
               <SlidersHorizontal className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Targets</span>
+              <span>Targets</span>
             </button>
             <button
               type="button"
               onClick={handleFullSignOut}
-              className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-2 text-zinc-400 hover:text-rose-400"
+              className="hidden md:inline-flex rounded-xl border border-zinc-800/80 bg-zinc-900/70 p-2 text-zinc-400 hover:text-rose-400"
               title="Sign out"
             >
               <LogOut className="h-4 w-4" />
@@ -978,6 +1017,7 @@ function SanctuaryShell({ session, aalInfo, signOut }) {
           onClose={() => setSettingsOpen(false)}
           onSaveProfile={handleSaveProfile}
           onExportBackup={handleExportBackup}
+          onResetAllData={handleResetAllLifeData}
         />
       )}
 
@@ -1065,7 +1105,30 @@ function SanctuaryShell({ session, aalInfo, signOut }) {
                   className="flex items-center justify-center gap-2 rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2.5 text-xs font-medium text-zinc-200"
                 >
                   <SlidersHorizontal className="h-4 w-4 text-sky-400" />
-                  <span>Targets</span>
+                  <span>Targets &amp; Baseline</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerLightHaptic();
+                    setMobileMoreOpen(false);
+                    fetchAllData();
+                  }}
+                  className="flex items-center justify-center gap-2 rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2.5 text-xs font-medium text-zinc-300"
+                >
+                  <RefreshCw className={`h-4 w-4 text-zinc-400 ${loading ? 'animate-spin' : ''}`} />
+                  <span>Refresh Sync</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMoreOpen(false);
+                    handleFullSignOut();
+                  }}
+                  className="flex items-center justify-center gap-2 rounded-xl border border-rose-500/25 bg-rose-500/10 px-3 py-2.5 text-xs font-medium text-rose-300"
+                >
+                  <LogOut className="h-4 w-4" />
+                  <span>Sign Out</span>
                 </button>
               </div>
             </div>

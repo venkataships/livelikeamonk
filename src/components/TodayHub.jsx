@@ -17,6 +17,10 @@ import {
   Compass,
   Smartphone,
   Clock,
+  ChevronDown,
+  ChevronUp,
+  Plus,
+  Heart,
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -44,7 +48,7 @@ const RATING_PILLS = [1, 2, 3, 4, 5];
 
 const SLIP_PRESETS = [
   {
-    label: '📱 Morning phone (20m)',
+    label: 'Morning phone (20m)',
     impulse_type: 'morning_phone',
     occurred_time: '08:30',
     duration_minutes: '20',
@@ -52,7 +56,7 @@ const SLIP_PRESETS = [
     description: 'Woke up and scrolled phone in bed',
   },
   {
-    label: '🌀 Scroll loop (15m)',
+    label: 'Scroll loop (15m)',
     impulse_type: 'doomscrolling',
     occurred_time: '',
     duration_minutes: '15',
@@ -60,7 +64,7 @@ const SLIP_PRESETS = [
     description: 'Got pulled into a mindless scroll loop',
   },
   {
-    label: '🌙 Late bedtime scroll (30m)',
+    label: 'Late bedtime scroll (30m)',
     impulse_type: 'late_sleep',
     occurred_time: '',
     duration_minutes: '30',
@@ -68,7 +72,7 @@ const SLIP_PRESETS = [
     description: 'Stayed up scrolling instead of sleeping',
   },
   {
-    label: '🍪 Mindless snack',
+    label: 'Mindless snack',
     impulse_type: 'food_craving',
     occurred_time: '',
     duration_minutes: '10',
@@ -76,6 +80,13 @@ const SLIP_PRESETS = [
     description: 'Mindless snacking out of habit or stress',
   },
 ];
+
+function getTimeGreeting() {
+  const hr = new Date().getHours();
+  if (hr < 12) return 'Good Morning';
+  if (hr < 17) return 'Good Afternoon';
+  return 'Good Evening';
+}
 
 export default function TodayHub({
   todayStr,
@@ -104,6 +115,7 @@ export default function TodayHub({
     sleep_hours: '',
     wake_time: '',
     morning_phone_minutes: '',
+    gratitude_note: '',
     sleep_quality: 4,
     energy_level: 4,
     soreness_level: 2,
@@ -116,6 +128,12 @@ export default function TodayHub({
     win_of_day: '',
   });
   const [saving, setSaving] = useState(false);
+  const [gratitudeSaved, setGratitudeSaved] = useState(false);
+
+  // Calm Progressive Disclosure states (clean by default!)
+  const [slipComposerOpen, setSlipComposerOpen] = useState(false);
+  const [readinessOpen, setReadinessOpen] = useState(false);
+  const [trendsOpen, setTrendsOpen] = useState(false);
 
   // Quick Habit & Drift Log state
   const [slipDraft, setSlipDraft] = useState({
@@ -139,6 +157,7 @@ export default function TodayHub({
           todayCheckin.morning_phone_minutes === undefined
             ? ''
             : String(todayCheckin.morning_phone_minutes),
+        gratitude_note: todayCheckin.gratitude_note || '',
         sleep_quality: todayCheckin.sleep_quality ?? 4,
         energy_level: todayCheckin.energy_level ?? 4,
         soreness_level: todayCheckin.soreness_level ?? 2,
@@ -149,6 +168,23 @@ export default function TodayHub({
         water_oz: Number(todayCheckin.water_oz || 0),
         sunlight_done: Boolean(todayCheckin.sunlight_done),
         win_of_day: todayCheckin.win_of_day || '',
+      });
+    } else {
+      setDraft({
+        sleep_hours: '',
+        wake_time: '',
+        morning_phone_minutes: '',
+        gratitude_note: '',
+        sleep_quality: 4,
+        energy_level: 4,
+        soreness_level: 2,
+        mood_score: 4,
+        bodyweight_lbs: '',
+        waist_inches: '',
+        steps: 0,
+        water_oz: 0,
+        sunlight_done: false,
+        win_of_day: '',
       });
     }
   }, [todayCheckin]);
@@ -200,7 +236,6 @@ export default function TodayHub({
     [weightSeries]
   );
 
-  // 14-day Protein & Workout Consistency Series
   const consistencySeries = useMemo(() => {
     const out = [];
     for (let i = 13; i >= 0; i--) {
@@ -208,18 +243,15 @@ export default function TodayHub({
       const dayProt = meals
         .filter((m) => m.meal_date === d)
         .reduce((s, m) => s + (Number(m.protein_g) || 0), 0);
-      const didWorkout = workoutLogs.some((w) => w.workout_date === d);
       out.push({
         date: d,
         label: formatShortDate(d),
         protein: dayProt,
-        workoutBonus: didWorkout ? 1 : 0,
       });
     }
     return out;
-  }, [meals, workoutLogs, todayStr]);
+  }, [meals, todayStr]);
 
-  // Weekly Monk Scorecard (rolling 7 days)
   const scorecard = useMemo(() => {
     const weekStart = shiftDateStr(todayStr, -6);
     const wkWorkouts = workoutLogs.filter((w) => w.workout_date >= weekStart).length;
@@ -261,6 +293,7 @@ export default function TodayHub({
           next.morning_phone_minutes === '' || next.morning_phone_minutes === null
             ? null
             : Math.max(0, Number(next.morning_phone_minutes)),
+        gratitude_note: next.gratitude_note || '',
         sleep_quality: Number(next.sleep_quality || 4),
         energy_level: Number(next.energy_level || 4),
         soreness_level: Number(next.soreness_level || 2),
@@ -277,13 +310,21 @@ export default function TodayHub({
     }
   };
 
+  const handleSaveGratitude = async () => {
+    if (draft.gratitude_note === (todayCheckin?.gratitude_note || '')) return;
+    await quickPatch({ gratitude_note: draft.gratitude_note.trim() });
+    setGratitudeSaved(true);
+    setTimeout(() => setGratitudeSaved(false), 2500);
+  };
+
   const handleCheckinSubmit = async (e) => {
     e.preventDefault();
     await quickPatch({});
+    setReadinessOpen(false);
   };
 
   const todaySlips = useMemo(
-    () => impulseLogs.filter((item) => item.log_date === todayStr).slice(0, 2),
+    () => impulseLogs.filter((item) => item.log_date === todayStr).slice(0, 3),
     [impulseLogs, todayStr]
   );
 
@@ -325,6 +366,7 @@ export default function TodayHub({
         duration_minutes: '',
         tomorrow_fix: '',
       }));
+      setSlipComposerOpen(false);
       setSlipSavedMsg(true);
       setTimeout(() => setSlipSavedMsg(false), 3000);
     } finally {
@@ -350,778 +392,681 @@ export default function TodayHub({
     Math.round((queueState.workoutsLast7Days / (profile.weekly_workout_target || 4)) * 100)
   );
 
+  const readinessSummary = useMemo(() => {
+    const bits = [];
+    if (draft.sleep_hours !== '' && draft.sleep_hours !== null) bits.push(`${draft.sleep_hours}h sleep`);
+    if (draft.bodyweight_lbs !== '' && draft.bodyweight_lbs !== null) bits.push(`${draft.bodyweight_lbs} lbs`);
+    if (todayCheckin?.energy_level) bits.push(`Energy ${todayCheckin.energy_level}/5`);
+    return bits.length > 0 ? bits.join(' · ') : 'Tap to log sleep, weight & energy';
+  }, [draft.sleep_hours, draft.bodyweight_lbs, todayCheckin]);
+
   return (
-    <div className="space-y-6">
-      {/* First-Run Starter Blueprint Banner */}
+    <div className="space-y-4 max-w-4xl mx-auto">
+      {/* Slim Starter Blueprint Strip (when DB is completely fresh) */}
       {isStarterEmpty && (
-        <div className="rounded-2xl border border-emerald-500/35 bg-emerald-500/10 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2 text-emerald-300 font-semibold text-sm">
-              <Sparkles className="h-4 w-4" />
-              <span>Welcome to LiveLikeAMonk — Load Your Starter Blueprint?</span>
-            </div>
-            <p className="text-xs text-zinc-300 max-w-2xl">
-              Pre-populate your <strong>Push / Pull / Legs / Core + 15-Min Rescue</strong> workout
-              templates, nutrient-rich pantry staples, light household upkeep habits, and a 5-min /
-              30-min / weekend Joy Menu in one click. Everything stays 100% editable.
-            </p>
+        <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2 text-xs text-emerald-200">
+            <Sparkles className="h-4 w-4 text-emerald-400 shrink-0" />
+            <span>Fresh slate! Want starter Push/Pull/Legs templates, pantry &amp; joy menu?</span>
           </div>
           <button
             type="button"
             disabled={seedingStarter}
             onClick={onLoadStarterBlueprint}
-            className="shrink-0 inline-flex items-center gap-2 rounded-xl bg-emerald-500 px-4 py-2.5 text-xs font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-50 transition"
+            className="rounded-xl bg-emerald-500 px-3.5 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-50"
           >
-            <Sparkles className="h-4 w-4" />
-            <span>{seedingStarter ? 'Loading Blueprint…' : 'Load Monk Starter Blueprint'}</span>
+            {seedingStarter ? 'Loading…' : 'Load Starter Blueprint'}
           </button>
         </div>
       )}
 
-      {/* Start-of-Day Habit & Moment Log (Top Priority Morning Card) */}
-      <div className="rounded-2xl border border-amber-500/30 bg-zinc-950/90 p-4 sm:p-5 space-y-3.5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+      {/* ================================================================= */}
+      {/* LAYER 1: CALM MORNING RITUAL & HABIT LOG (Top of Home Screen)     */}
+      {/* ================================================================= */}
+      <section className="rounded-2xl border border-zinc-800/70 bg-zinc-950/90 p-5 space-y-4">
+        <div className="flex items-center justify-between gap-2">
           <div>
-            <h2 className="text-sm sm:text-base font-bold text-zinc-100 flex items-center gap-2">
-              <Smartphone className="h-4 w-4 text-amber-400" />
-              <span>Start-of-Day Habit Log</span>
-              <span className="text-xs font-mono font-normal text-zinc-500">
-                ({formatShortDate(todayStr)})
-              </span>
+            <h2 className="text-base font-semibold tracking-tight text-zinc-100">
+              {getTimeGreeting()}
             </h2>
-            <p className="text-[11px] text-zinc-400">
-              Log wake-up, phone-in-bed minutes, morning sunlight, or any drift right as your day begins.
-            </p>
+            <p className="text-xs text-zinc-500">{formatShortDate(todayStr)} · Morning Ritual</p>
           </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => quickPatch({ sunlight_done: !draft.sunlight_done })}
-              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition ${
-                draft.sunlight_done
-                  ? 'border-amber-500/40 bg-amber-500/15 text-amber-300'
-                  : 'border-zinc-800 bg-zinc-900 text-zinc-400 hover:text-zinc-200'
-              }`}
-            >
-              <Sun className="h-3.5 w-3.5" />
-              <span>{draft.sunlight_done ? 'Sunlight Done' : 'Morning Sunlight'}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onOpenTab('mindfulness')}
-              className="text-[11px] font-medium text-emerald-400 hover:text-emerald-300 shrink-0"
-            >
-              Timeline →
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => quickPatch({ sunlight_done: !draft.sunlight_done })}
+            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition ${
+              draft.sunlight_done
+                ? 'border-amber-500/40 bg-amber-500/15 text-amber-300'
+                : 'border-zinc-800 bg-zinc-900/70 text-zinc-400 hover:text-zinc-200'
+            }`}
+          >
+            <Sun className="h-3.5 w-3.5" />
+            <span>{draft.sunlight_done ? 'Sunlight ✓' : 'Sunlight'}</span>
+          </button>
         </div>
 
-        {/* Wake-Up Time + Phone-in-Bed 1-Tap Controls */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl border border-zinc-800/70 bg-zinc-900/45 p-3">
-          <div className="flex items-center justify-between gap-3">
-            <label className="flex items-center gap-1.5 text-xs font-medium text-zinc-300 shrink-0">
+        {/* Wake-Up & Phone-in-Bed Clean Row */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+          <div className="flex items-center justify-between gap-3 rounded-xl bg-zinc-900/50 px-3.5 py-2.5">
+            <span className="flex items-center gap-2 text-xs text-zinc-300">
               <Clock className="h-3.5 w-3.5 text-sky-400" />
-              <span>Wake-Up Time</span>
-            </label>
+              <span>Woke up</span>
+            </span>
             <input
               type="time"
               value={draft.wake_time}
               onChange={(e) => quickPatch({ wake_time: e.target.value })}
-              className="w-36 rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs tabular-nums text-zinc-100"
+              className="rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1 text-xs tabular-nums text-zinc-100"
             />
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5">
+          <div className="flex items-center justify-between gap-2 rounded-xl bg-zinc-900/50 px-3.5 py-2.5">
+            <span className="flex items-center gap-2 text-xs text-zinc-300">
               <Smartphone className="h-3.5 w-3.5 text-amber-400" />
-              <span className="text-xs font-medium text-zinc-300">Phone in Bed</span>
-              {draft.morning_phone_minutes !== '' &&
-                Number(draft.morning_phone_minutes) === 0 && (
-                  <span className="rounded-full border border-emerald-500/35 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
-                    Phone-free!
-                  </span>
-                )}
-            </div>
-            <div className="flex items-center gap-1.5">
-              <input
-                type="number"
-                min="0"
-                max="300"
-                value={draft.morning_phone_minutes}
-                onChange={(e) =>
-                  setDraft((d) => ({ ...d, morning_phone_minutes: e.target.value }))
-                }
-                onBlur={() => quickPatch({})}
-                placeholder="0"
-                className="w-14 rounded-xl border border-zinc-800 bg-zinc-900 px-2 py-1 text-xs tabular-nums text-zinc-100"
-              />
-              {[0, 10, 20, 30].map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  onClick={() => quickPatch({ morning_phone_minutes: String(m) })}
-                  className={`rounded-lg border px-2 py-1 text-[11px] font-medium transition ${
-                    draft.morning_phone_minutes !== '' &&
-                    Number(draft.morning_phone_minutes) === m
-                      ? m === 0
-                        ? 'border-emerald-500 bg-emerald-500/20 text-emerald-300'
-                        : 'border-amber-500 bg-amber-500/20 text-amber-300'
-                      : 'border-zinc-800 bg-zinc-900 text-zinc-400 hover:text-zinc-200'
-                  }`}
-                >
-                  {m}m
-                </button>
-              ))}
+              <span>Phone in bed</span>
+            </span>
+            <div className="flex items-center gap-1">
+              {[0, 10, 20, 30].map((m) => {
+                const selected =
+                  draft.morning_phone_minutes !== '' &&
+                  Number(draft.morning_phone_minutes) === m;
+                return (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => quickPatch({ morning_phone_minutes: String(m) })}
+                    className={`rounded-lg px-2 py-1 text-[11px] font-medium transition ${
+                      selected
+                        ? m === 0
+                          ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-500/40'
+                          : 'bg-amber-500/20 text-amber-300 ring-1 ring-amber-500/40'
+                        : 'text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200'
+                    }`}
+                  >
+                    {m === 30 ? '30m+' : `${m}m`}
+                  </button>
+                );
+              })}
             </div>
           </div>
         </div>
 
+        {/* Gentle Morning Gratitude Reflection */}
+        <div className="rounded-xl bg-zinc-900/40 px-3.5 py-3 space-y-2 border border-zinc-800/50">
+          <div className="flex items-center justify-between gap-2">
+            <label className="flex items-center gap-1.5 text-xs text-zinc-300">
+              <Heart className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
+              <span className="italic text-zinc-300">
+                Take a quiet breath — what are you grateful for this morning?
+              </span>
+            </label>
+            {gratitudeSaved && (
+              <span className="text-[11px] text-emerald-400 shrink-0">Saved ✓</span>
+            )}
+          </div>
+          <input
+            type="text"
+            value={draft.gratitude_note}
+            onChange={(e) => setDraft((d) => ({ ...d, gratitude_note: e.target.value }))}
+            onBlur={handleSaveGratitude}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                e.currentTarget.blur();
+              }
+            }}
+            placeholder="Write one simple thing you appreciate today…"
+            className="w-full rounded-lg border border-zinc-800/80 bg-zinc-950/80 px-3 py-2 text-xs text-zinc-100 placeholder-zinc-500 focus:border-emerald-500/50 focus:outline-none"
+          />
+        </div>
+
         {yesterdayReminderFix && (
-          <div className="rounded-xl border border-sky-500/25 bg-sky-500/10 px-3 py-2 text-[11px] text-sky-200">
-            <span className="font-semibold">Yesterday’s Tiny Fix Note: </span>
+          <div className="rounded-xl bg-sky-500/10 border border-sky-500/20 px-3.5 py-2 text-xs text-sky-200">
+            <span className="font-medium">Note from yesterday: </span>
             {yesterdayReminderFix}
           </div>
         )}
 
-        {/* Quick Habit / Drift Presets & Logger */}
-        <div className="flex flex-wrap gap-1.5">
-          {SLIP_PRESETS.map((preset) => (
-            <button
-              key={preset.label}
-              type="button"
-              onClick={() =>
-                setSlipDraft((prev) => ({
-                  ...prev,
-                  impulse_type: preset.impulse_type,
-                  halt_trigger: preset.halt_trigger,
-                  occurred_time: preset.occurred_time || prev.occurred_time,
-                  duration_minutes: preset.duration_minutes,
-                  description: preset.description,
-                }))
-              }
-              className="rounded-lg border border-zinc-800 bg-zinc-900/70 px-2.5 py-1 text-[11px] text-zinc-300 hover:border-amber-500/40 hover:text-amber-300 transition"
-            >
-              {preset.label}
-            </button>
-          ))}
-        </div>
-
-        <form onSubmit={handleQuickSlipSubmit} className="space-y-2">
-          <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
-            <input
-              type="text"
-              required
-              value={slipDraft.description}
-              onChange={(e) =>
-                setSlipDraft((prev) => ({ ...prev, description: e.target.value }))
-              }
-              placeholder="e.g. Woke up at 8:30 and looked at phone for 20 mins"
-              className="sm:col-span-6 rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs text-zinc-100"
-            />
-            <input
-              type="time"
-              value={slipDraft.occurred_time}
-              onChange={(e) =>
-                setSlipDraft((prev) => ({ ...prev, occurred_time: e.target.value }))
-              }
-              className="sm:col-span-2 rounded-xl border border-zinc-800 bg-zinc-900 px-2.5 py-2 text-xs tabular-nums text-zinc-100"
-              title="Time"
-            />
-            <input
-              type="number"
-              min="0"
-              max="600"
-              value={slipDraft.duration_minutes}
-              onChange={(e) =>
-                setSlipDraft((prev) => ({ ...prev, duration_minutes: e.target.value }))
-              }
-              placeholder="Mins"
-              className="sm:col-span-2 rounded-xl border border-zinc-800 bg-zinc-900 px-2.5 py-2 text-xs tabular-nums text-zinc-100"
-            />
-            <button
-              type="submit"
-              disabled={savingSlip || !slipDraft.description.trim()}
-              className="sm:col-span-2 rounded-xl bg-amber-400 px-3 py-2 text-xs font-semibold text-zinc-950 hover:bg-amber-300 disabled:opacity-50"
-            >
-              {savingSlip ? 'Logging…' : 'Log Moment'}
-            </button>
-          </div>
-          <input
-            type="text"
-            value={slipDraft.tomorrow_fix}
-            onChange={(e) =>
-              setSlipDraft((prev) => ({ ...prev, tomorrow_fix: e.target.value }))
-            }
-            placeholder="Tiny fix for tomorrow (optional): e.g. Charge phone outside bedroom tonight"
-            className="w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs text-zinc-100"
-          />
-        </form>
-
-        {slipSavedMsg && (
-          <div className="flex items-center gap-1.5 text-xs text-emerald-400">
-            <CheckCircle2 className="h-3.5 w-3.5" />
-            <span>Logged! Awareness is half the habit win.</span>
-          </div>
-        )}
-
+        {/* Today's Logged Moments + Collapsible Quick Moment Logger */}
         {todaySlips.length > 0 && (
-          <div className="pt-2 border-t border-zinc-800/80 grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <div className="space-y-1.5">
             {todaySlips.map((s) => (
               <div
                 key={s.id}
-                className="rounded-xl border border-zinc-800/70 bg-zinc-900/40 px-3 py-2 text-[11px] space-y-0.5"
+                className="flex items-center justify-between gap-2 rounded-xl bg-zinc-900/40 px-3 py-2 text-xs"
               >
-                <div className="flex items-center justify-between gap-2 text-zinc-200 font-medium">
-                  <span className="truncate">{s.description}</span>
-                  {(s.occurred_time || s.duration_minutes !== null) && (
-                    <span className="font-mono text-[10px] text-amber-300 shrink-0">
-                      {[
-                        s.occurred_time,
-                        s.duration_minutes !== null && s.duration_minutes !== undefined
-                          ? `${s.duration_minutes}m`
-                          : '',
-                      ]
-                        .filter(Boolean)
-                        .join(' • ')}
-                    </span>
-                  )}
-                </div>
-                {s.tomorrow_fix && (
-                  <div className="text-[10px] text-emerald-300/90">
-                    Tomorrow fix: {s.tomorrow_fix}
-                  </div>
+                <span className="text-zinc-300 truncate">{s.description}</span>
+                {(s.occurred_time || s.duration_minutes !== null) && (
+                  <span className="font-mono text-[11px] text-amber-300 shrink-0">
+                    {[
+                      s.occurred_time,
+                      s.duration_minutes !== null && s.duration_minutes !== undefined
+                        ? `${s.duration_minutes}m`
+                        : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </span>
                 )}
               </div>
             ))}
           </div>
         )}
-      </div>
 
-      {/* Never Miss Twice / Workout Queue Hero Banner */}
-      <div
-        className={`rounded-2xl border p-5 ${
+        {slipSavedMsg && (
+          <div className="flex items-center gap-1.5 text-xs text-emerald-400">
+            <CheckCircle2 className="h-3.5 w-3.5" />
+            <span>Moment logged — awareness builds momentum.</span>
+          </div>
+        )}
+
+        <div className="flex items-center justify-between pt-0.5">
+          <button
+            type="button"
+            onClick={() => setSlipComposerOpen((v) => !v)}
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-300 hover:text-emerald-400 transition"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            <span>{slipComposerOpen ? 'Hide habit log' : 'Log a habit moment or slip'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onOpenTab('mindfulness')}
+            className="text-[11px] text-zinc-500 hover:text-zinc-300"
+          >
+            Timeline →
+          </button>
+        </div>
+
+        {slipComposerOpen && (
+          <div className="pt-3 border-t border-zinc-800/70 space-y-3">
+            <div className="flex flex-wrap gap-1.5">
+              {SLIP_PRESETS.map((preset) => (
+                <button
+                  key={preset.label}
+                  type="button"
+                  onClick={() =>
+                    setSlipDraft((prev) => ({
+                      ...prev,
+                      impulse_type: preset.impulse_type,
+                      halt_trigger: preset.halt_trigger,
+                      occurred_time: preset.occurred_time || prev.occurred_time,
+                      duration_minutes: preset.duration_minutes,
+                      description: preset.description,
+                    }))
+                  }
+                  className="rounded-full border border-zinc-800 bg-zinc-900 px-2.5 py-1 text-[11px] text-zinc-300 hover:border-amber-500/40 hover:text-amber-300"
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
+
+            <form onSubmit={handleQuickSlipSubmit} className="space-y-2">
+              <input
+                type="text"
+                required
+                value={slipDraft.description}
+                onChange={(e) =>
+                  setSlipDraft((prev) => ({ ...prev, description: e.target.value }))
+                }
+                placeholder="e.g. Woke up at 8:30 and looked at phone for 20 mins"
+                className="w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs text-zinc-100"
+              />
+              <div className="grid grid-cols-3 gap-2">
+                <input
+                  type="time"
+                  value={slipDraft.occurred_time}
+                  onChange={(e) =>
+                    setSlipDraft((prev) => ({ ...prev, occurred_time: e.target.value }))
+                  }
+                  className="rounded-xl border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs tabular-nums text-zinc-100"
+                />
+                <input
+                  type="number"
+                  min="0"
+                  max="600"
+                  value={slipDraft.duration_minutes}
+                  onChange={(e) =>
+                    setSlipDraft((prev) => ({ ...prev, duration_minutes: e.target.value }))
+                  }
+                  placeholder="Mins"
+                  className="rounded-xl border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs tabular-nums text-zinc-100"
+                />
+                <button
+                  type="submit"
+                  disabled={savingSlip || !slipDraft.description.trim()}
+                  className="rounded-xl bg-amber-400 px-3 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-amber-300 disabled:opacity-50"
+                >
+                  {savingSlip ? 'Saving…' : 'Log'}
+                </button>
+              </div>
+              <input
+                type="text"
+                value={slipDraft.tomorrow_fix}
+                onChange={(e) =>
+                  setSlipDraft((prev) => ({ ...prev, tomorrow_fix: e.target.value }))
+                }
+                placeholder="Tiny fix for tomorrow (optional)…"
+                className="w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs text-zinc-100"
+              />
+            </form>
+          </div>
+        )}
+      </section>
+
+      {/* ================================================================= */}
+      {/* LAYER 2: SLEEK WORKOUT STRIP + 4 MINIMAL DAILY ANCHORS            */}
+      {/* ================================================================= */}
+      <section
+        className={`rounded-2xl border px-4 py-3.5 flex flex-wrap items-center justify-between gap-3 ${
           queueState.workedOutToday
-            ? 'border-emerald-500/30 bg-emerald-500/10'
+            ? 'border-emerald-500/25 bg-emerald-500/10'
             : queueState.neverMissTwiceAlert
-            ? 'border-amber-500/40 bg-amber-500/10'
-            : 'border-zinc-800 bg-zinc-950/80'
+            ? 'border-amber-500/35 bg-amber-500/10'
+            : 'border-zinc-800/70 bg-zinc-950/80'
         }`}
       >
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="space-y-1.5">
-            <div className="flex flex-wrap items-center gap-2">
-              {queueState.workedOutToday ? (
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-300">
-                  <CheckCircle2 className="h-3.5 w-3.5" />
-                  Today’s Workout Complete
-                </span>
-              ) : queueState.neverMissTwiceAlert ? (
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/40 bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-amber-300">
-                  <AlertTriangle className="h-3.5 w-3.5" />
-                  Never Miss Twice Rule Active
-                </span>
-              ) : (
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-sky-500/30 bg-sky-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-sky-300">
-                  <Flame className="h-3.5 w-3.5" />
-                  Momentum Intact ({queueState.noDoubleMissStreakDays}d no-double-miss streak)
-                </span>
-              )}
-
-              <span className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${nextSplitInfo.badgeClass}`}>
-                Next Up: {nextSplitInfo.label}
-              </span>
-            </div>
-
-            <h2 className="text-base sm:text-lg font-bold text-zinc-100">
-              {queueState.workedOutToday
-                ? 'Strong work showing up today — refuel with protein, water & joyful rest.'
-                : queueState.daysSinceLastWorkout === null
-                ? `Start your comeback today with ${nextSplitInfo.label} (${nextSplitInfo.subtitle}).`
-                : queueState.neverMissTwiceAlert
-                ? `It’s been ${queueState.daysSinceLastWorkout} days since your last session — protect the chain today!`
-                : `Yesterday’s momentum is banking for you. Queued next: ${nextSplitInfo.label}.`}
-            </h2>
-
-            <p className="text-xs text-zinc-400">
-              {profile.north_star || 'Strong body, calm mind, nutrient-rich meals, joyful days.'}
-            </p>
-          </div>
-
-          {!queueState.workedOutToday && (
-            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-              <button
-                type="button"
-                onClick={() => onLaunchWorkout(queueState.nextSplit)}
-                className="inline-flex items-center gap-2 rounded-xl bg-emerald-500 px-4 py-2.5 text-xs font-semibold text-zinc-950 hover:bg-emerald-400 transition"
-              >
-                <Dumbbell className="h-4 w-4" />
-                <span>Start {nextSplitInfo.label}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => onLaunchWorkout('rescue')}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-fuchsia-500/40 bg-fuchsia-500/10 px-3.5 py-2.5 text-xs font-medium text-fuchsia-200 hover:bg-fuchsia-500/20 transition"
-              >
-                <Zap className="h-3.5 w-3.5 text-fuchsia-400" />
-                <span>15-Min Rescue</span>
-              </button>
-            </div>
+        <div className="flex items-center gap-3 min-w-0">
+          {queueState.workedOutToday ? (
+            <CheckCircle2 className="h-5 w-5 text-emerald-400 shrink-0" />
+          ) : queueState.neverMissTwiceAlert ? (
+            <AlertTriangle className="h-5 w-5 text-amber-400 shrink-0" />
+          ) : (
+            <Flame className="h-5 w-5 text-emerald-400 shrink-0" />
           )}
+          <div className="min-w-0">
+            <div className="text-xs font-semibold text-zinc-100 truncate">
+              {queueState.workedOutToday
+                ? 'Workout Complete Today'
+                : `Next Up: ${nextSplitInfo.label}`}
+            </div>
+            <div className="text-[11px] text-zinc-400 truncate">
+              {queueState.workedOutToday
+                ? 'Refuel with protein, water & calm rest.'
+                : queueState.neverMissTwiceAlert
+                ? 'Never Miss Twice — even 15 mins keeps the chain alive.'
+                : nextSplitInfo.subtitle}
+            </div>
+          </div>
         </div>
-      </div>
 
-      {/* 4 Daily Anchors */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+        {!queueState.workedOutToday && (
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => onLaunchWorkout('rescue')}
+              className="rounded-xl border border-zinc-800 bg-zinc-900/80 px-3 py-1.5 text-xs font-medium text-zinc-300 hover:text-fuchsia-300"
+            >
+              15m Rescue
+            </button>
+            <button
+              type="button"
+              onClick={() => onLaunchWorkout(queueState.nextSplit)}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 px-3.5 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-emerald-400"
+            >
+              <Dumbbell className="h-3.5 w-3.5" />
+              <span>Start</span>
+            </button>
+          </div>
+        )}
+      </section>
+
+      {/* Minimal 2x2 Daily Anchor Grid */}
+      <section className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <button
           type="button"
           onClick={() => onOpenTab('workouts')}
-          className="text-left rounded-2xl border border-zinc-800/80 bg-zinc-950/80 p-4 hover:border-zinc-700 transition"
+          className="text-left rounded-2xl border border-zinc-800/60 bg-zinc-950/75 p-4 hover:border-zinc-700 transition"
         >
-          <div className="flex items-center justify-between text-xs text-zinc-400 mb-2">
-            <span className="font-medium">7-Day Workouts</span>
-            <Dumbbell className="h-4 w-4 text-emerald-400" />
+          <div className="flex items-center justify-between text-[11px] text-zinc-400">
+            <span>Workouts (7d)</span>
+            <Dumbbell className="h-3.5 w-3.5 text-emerald-400" />
           </div>
-          <div className="text-2xl font-bold tabular-nums text-zinc-100">
+          <div className="mt-1.5 text-xl font-semibold tabular-nums text-zinc-100">
             {queueState.workoutsLast7Days}
-            <span className="text-sm font-normal text-zinc-500">
-              {' '}
-              / {profile.weekly_workout_target || 4}
+            <span className="text-xs font-normal text-zinc-500">
+              /{profile.weekly_workout_target || 4}
             </span>
           </div>
-          <div className="mt-2.5 h-1.5 w-full rounded-full bg-zinc-800 overflow-hidden">
-            <div
-              className="h-full rounded-full bg-emerald-500 transition-all"
-              style={{ width: `${workoutPct}%` }}
-            />
+          <div className="mt-2.5 h-1 w-full rounded-full bg-zinc-800/80 overflow-hidden">
+            <div className="h-full rounded-full bg-emerald-500" style={{ width: `${workoutPct}%` }} />
           </div>
         </button>
 
         <button
           type="button"
           onClick={() => onOpenTab('nutrition')}
-          className="text-left rounded-2xl border border-zinc-800/80 bg-zinc-950/80 p-4 hover:border-zinc-700 transition"
+          className="text-left rounded-2xl border border-zinc-800/60 bg-zinc-950/75 p-4 hover:border-zinc-700 transition"
         >
-          <div className="flex items-center justify-between text-xs text-zinc-400 mb-2">
-            <span className="font-medium">Protein Today</span>
-            <Utensils className="h-4 w-4 text-amber-400" />
+          <div className="flex items-center justify-between text-[11px] text-zinc-400">
+            <span>Protein</span>
+            <Utensils className="h-3.5 w-3.5 text-amber-400" />
           </div>
-          <div className="text-2xl font-bold tabular-nums text-zinc-100">
+          <div className="mt-1.5 text-xl font-semibold tabular-nums text-zinc-100">
             {todayNutrition.protein_g}g
-            <span className="text-sm font-normal text-zinc-500">
-              {' '}
-              / {profile.protein_target_g || 150}g
+            <span className="text-xs font-normal text-zinc-500">
+              /{profile.protein_target_g || 150}g
             </span>
           </div>
-          <div className="mt-2.5 h-1.5 w-full rounded-full bg-zinc-800 overflow-hidden">
-            <div
-              className="h-full rounded-full bg-amber-400 transition-all"
-              style={{ width: `${proteinPct}%` }}
-            />
+          <div className="mt-2.5 h-1 w-full rounded-full bg-zinc-800/80 overflow-hidden">
+            <div className="h-full rounded-full bg-amber-400" style={{ width: `${proteinPct}%` }} />
           </div>
         </button>
 
-        <div className="rounded-2xl border border-zinc-800/80 bg-zinc-950/80 p-4">
-          <div className="flex items-center justify-between text-xs text-zinc-400 mb-2">
-            <span className="font-medium">Hydration</span>
-            <Droplets className="h-4 w-4 text-sky-400" />
+        <div className="rounded-2xl border border-zinc-800/60 bg-zinc-950/75 p-4">
+          <div className="flex items-center justify-between text-[11px] text-zinc-400">
+            <span>Water</span>
+            <Droplets className="h-3.5 w-3.5 text-sky-400" />
           </div>
-          <div className="flex items-baseline justify-between gap-2">
-            <div className="text-2xl font-bold tabular-nums text-zinc-100">
+          <div className="mt-1.5 flex items-baseline justify-between gap-1">
+            <div className="text-xl font-semibold tabular-nums text-zinc-100">
               {draft.water_oz || 0}
-              <span className="text-sm font-normal text-zinc-500">
-                {' '}
-                / {profile.water_target_oz || 96} oz
-              </span>
+              <span className="text-xs font-normal text-zinc-500"> oz</span>
             </div>
-            <div className="flex gap-1">
-              <button
-                type="button"
-                onClick={() => quickPatch({ water_oz: (Number(draft.water_oz) || 0) + 12 })}
-                className="rounded-lg border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-[11px] font-medium text-sky-300 hover:bg-sky-500/20"
-              >
-                +12oz
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => quickPatch({ water_oz: (Number(draft.water_oz) || 0) + 12 })}
+              className="rounded-lg bg-sky-500/15 px-2 py-0.5 text-[11px] font-medium text-sky-300 hover:bg-sky-500/25"
+            >
+              +12
+            </button>
           </div>
-          <div className="mt-2.5 h-1.5 w-full rounded-full bg-zinc-800 overflow-hidden">
-            <div
-              className="h-full rounded-full bg-sky-400 transition-all"
-              style={{ width: `${waterPct}%` }}
-            />
+          <div className="mt-2.5 h-1 w-full rounded-full bg-zinc-800/80 overflow-hidden">
+            <div className="h-full rounded-full bg-sky-400" style={{ width: `${waterPct}%` }} />
           </div>
         </div>
 
-        <div className="rounded-2xl border border-zinc-800/80 bg-zinc-950/80 p-4">
-          <div className="flex items-center justify-between text-xs text-zinc-400 mb-2">
-            <span className="font-medium">Daily Steps</span>
-            <Footprints className="h-4 w-4 text-violet-400" />
+        <div className="rounded-2xl border border-zinc-800/60 bg-zinc-950/75 p-4">
+          <div className="flex items-center justify-between text-[11px] text-zinc-400">
+            <span>Steps</span>
+            <Footprints className="h-3.5 w-3.5 text-violet-400" />
           </div>
-          <div className="flex items-baseline justify-between gap-2">
-            <div className="text-2xl font-bold tabular-nums text-zinc-100">
+          <div className="mt-1.5 flex items-baseline justify-between gap-1">
+            <div className="text-xl font-semibold tabular-nums text-zinc-100">
               {(Number(draft.steps) || 0).toLocaleString()}
-              <span className="text-xs font-normal text-zinc-500">
-                {' '}
-                / {(profile.steps_target || 8500).toLocaleString()}
-              </span>
             </div>
             <button
               type="button"
               onClick={() => quickPatch({ steps: (Number(draft.steps) || 0) + 2000 })}
-              className="rounded-lg border border-violet-500/30 bg-violet-500/10 px-2 py-0.5 text-[11px] font-medium text-violet-300 hover:bg-violet-500/20"
+              className="rounded-lg bg-violet-500/15 px-2 py-0.5 text-[11px] font-medium text-violet-300 hover:bg-violet-500/25"
             >
               +2k
             </button>
           </div>
-          <div className="mt-2.5 h-1.5 w-full rounded-full bg-zinc-800 overflow-hidden">
-            <div
-              className="h-full rounded-full bg-violet-400 transition-all"
-              style={{ width: `${stepsPct}%` }}
-            />
+          <div className="mt-2.5 h-1 w-full rounded-full bg-zinc-800/80 overflow-hidden">
+            <div className="h-full rounded-full bg-violet-400" style={{ width: `${stepsPct}%` }} />
           </div>
         </div>
-      </div>
+      </section>
 
-      {/* Morning Readiness Check-in + Weekly Monk Scorecard */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <form
-          onSubmit={handleCheckinSubmit}
-          className="lg:col-span-7 rounded-2xl border border-zinc-800/80 bg-zinc-950/80 p-5 space-y-4"
+      {/* ================================================================= */}
+      {/* LAYER 3: CLEAN COLLAPSIBLE ACCORDIONS (Zero Visual Clutter)       */}
+      {/* ================================================================= */}
+
+      {/* Accordion 1: Body & Readiness Check-In */}
+      <section className="rounded-2xl border border-zinc-800/60 bg-zinc-950/75 overflow-hidden">
+        <button
+          type="button"
+          onClick={() => setReadinessOpen((v) => !v)}
+          className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-zinc-900/40 transition"
         >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h3 className="text-sm font-semibold text-zinc-100">
-                Body &amp; Readiness Check-In ({formatShortDate(todayStr)})
-              </h3>
-              <p className="text-xs text-zinc-400">
-                Calibrates workout intensity &amp; plots your 7-day rolling weight trend.
-              </p>
-            </div>
+          <div className="min-w-0">
+            <div className="text-xs font-semibold text-zinc-200">Body &amp; Readiness Check-In</div>
+            <div className="text-[11px] text-zinc-500 truncate mt-0.5">{readinessSummary}</div>
           </div>
+          {readinessOpen ? (
+            <ChevronUp className="h-4 w-4 text-zinc-400 shrink-0" />
+          ) : (
+            <ChevronDown className="h-4 w-4 text-zinc-400 shrink-0" />
+          )}
+        </button>
 
-          {/* Readiness Pill Selectors */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {[
-              { key: 'sleep_quality', label: 'Sleep Quality', low: 'Poor', high: 'Deep' },
-              { key: 'energy_level', label: 'Energy', low: 'Drained', high: 'Charged' },
-              { key: 'soreness_level', label: 'Muscle Soreness', low: 'Fresh', high: 'Very Sore' },
-              { key: 'mood_score', label: 'Mood & Calm', low: 'Heavy', high: 'Joyful' },
-            ].map((item) => (
-              <div
-                key={item.key}
-                className="rounded-xl border border-zinc-800/70 bg-zinc-900/45 p-3 space-y-2"
-              >
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-medium text-zinc-300">{item.label}</span>
-                  <span className="text-[11px] text-zinc-500">
-                    1={item.low} • 5={item.high}
-                  </span>
+        {readinessOpen && (
+          <form onSubmit={handleCheckinSubmit} className="px-4 pb-4 pt-1 space-y-4 border-t border-zinc-800/60">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2">
+              {[
+                { key: 'sleep_quality', label: 'Sleep Quality' },
+                { key: 'energy_level', label: 'Energy' },
+                { key: 'soreness_level', label: 'Soreness (1=Fresh)' },
+                { key: 'mood_score', label: 'Mood & Calm' },
+              ].map((item) => (
+                <div key={item.key} className="rounded-xl bg-zinc-900/45 p-2.5 space-y-1.5">
+                  <div className="text-[11px] font-medium text-zinc-400">{item.label}</div>
+                  <div className="grid grid-cols-5 gap-1">
+                    {RATING_PILLS.map((val) => {
+                      const active = Number(draft[item.key]) === val;
+                      return (
+                        <button
+                          key={val}
+                          type="button"
+                          onClick={() => setDraft((d) => ({ ...d, [item.key]: val }))}
+                          className={`rounded-lg py-1 text-xs font-semibold transition ${
+                            active
+                              ? 'bg-emerald-500 text-zinc-950'
+                              : 'bg-zinc-800/70 text-zinc-400 hover:text-zinc-200'
+                          }`}
+                        >
+                          {val}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-                <div className="grid grid-cols-5 gap-1.5">
-                  {RATING_PILLS.map((val) => {
-                    const active = Number(draft[item.key]) === val;
-                    return (
-                      <button
-                        key={val}
-                        type="button"
-                        onClick={() => setDraft((d) => ({ ...d, [item.key]: val }))}
-                        className={`rounded-lg py-1 text-xs font-semibold transition ${
-                          active
-                            ? 'bg-emerald-500 text-zinc-950'
-                            : 'bg-zinc-800/80 text-zinc-400 hover:text-zinc-200'
-                        }`}
-                      >
-                        {val}
-                      </button>
-                    );
-                  })}
+              ))}
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+              <div>
+                <label className="block text-[11px] text-zinc-400 mb-1">Sleep (hrs)</label>
+                <input
+                  type="number"
+                  step="0.5"
+                  min="0"
+                  max="16"
+                  value={draft.sleep_hours}
+                  onChange={(e) => setDraft((d) => ({ ...d, sleep_hours: e.target.value }))}
+                  placeholder="7.5"
+                  className="w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs tabular-nums text-zinc-100"
+                />
+              </div>
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-[11px] text-zinc-400">Weight (lbs)</label>
+                  {profile.goal_weight_lbs && (
+                    <span className="text-[10px] text-emerald-400">
+                      Goal {profile.goal_weight_lbs}
+                    </span>
+                  )}
                 </div>
+                <input
+                  type="number"
+                  step="0.1"
+                  value={draft.bodyweight_lbs}
+                  onChange={(e) => setDraft((d) => ({ ...d, bodyweight_lbs: e.target.value }))}
+                  placeholder="178.4"
+                  className="w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs tabular-nums text-zinc-100"
+                />
               </div>
-            ))}
-          </div>
-
-          {/* Numeric Inputs */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <div>
-              <label className="block text-[11px] text-zinc-400 mb-1">Sleep (hrs)</label>
-              <input
-                type="number"
-                step="0.5"
-                min="0"
-                max="16"
-                value={draft.sleep_hours}
-                onChange={(e) => setDraft((d) => ({ ...d, sleep_hours: e.target.value }))}
-                placeholder="7.5"
-                className="w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-sm tabular-nums text-zinc-100"
-              />
-            </div>
-            <div>
-              <div className="flex items-center justify-between mb-1">
-                <label className="text-[11px] text-zinc-400">Weight (lbs)</label>
-                {profile.goal_weight_lbs && (
-                  <span className="text-[10px] text-emerald-400">
-                    Goal {profile.goal_weight_lbs}
-                  </span>
-                )}
+              <div>
+                <label className="block text-[11px] text-zinc-400 mb-1">Waist (in)</label>
+                <input
+                  type="number"
+                  step="0.1"
+                  value={draft.waist_inches}
+                  onChange={(e) => setDraft((d) => ({ ...d, waist_inches: e.target.value }))}
+                  placeholder="Optional"
+                  className="w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs tabular-nums text-zinc-100"
+                />
               </div>
-              <input
-                type="number"
-                step="0.1"
-                value={draft.bodyweight_lbs}
-                onChange={(e) => setDraft((d) => ({ ...d, bodyweight_lbs: e.target.value }))}
-                placeholder="e.g. 178.4"
-                className="w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-sm tabular-nums text-zinc-100"
-              />
-            </div>
-            <div>
-              <label className="block text-[11px] text-zinc-400 mb-1">Waist (in)</label>
-              <input
-                type="number"
-                step="0.1"
-                value={draft.waist_inches}
-                onChange={(e) => setDraft((d) => ({ ...d, waist_inches: e.target.value }))}
-                placeholder="Optional"
-                className="w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-sm tabular-nums text-zinc-100"
-              />
-            </div>
-            <div>
-              <label className="block text-[11px] text-zinc-400 mb-1">Steps Total</label>
-              <input
-                type="number"
-                step="100"
-                value={draft.steps}
-                onChange={(e) => setDraft((d) => ({ ...d, steps: e.target.value }))}
-                className="w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-sm tabular-nums text-zinc-100"
-              />
-            </div>
-          </div>
-
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
-            <input
-              type="text"
-              value={draft.win_of_day}
-              onChange={(e) => setDraft((d) => ({ ...d, win_of_day: e.target.value }))}
-              placeholder="Today’s #1 intention or small joyful win…"
-              className="flex-1 rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs text-zinc-100"
-            />
-            <button
-              type="submit"
-              disabled={saving}
-              className="rounded-xl bg-emerald-500 px-4 py-2 text-xs font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-50"
-            >
-              {saving ? 'Saving…' : todayCheckin ? 'Update Check-In' : 'Save Check-In'}
-            </button>
-          </div>
-
-          {/* Readiness Coach Callout */}
-          <div
-            className={`rounded-xl border p-3 text-xs ${
-              readiness.tone === 'emerald'
-                ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-200'
-                : readiness.tone === 'amber'
-                ? 'border-amber-500/30 bg-amber-500/10 text-amber-200'
-                : 'border-zinc-800 bg-zinc-900/60 text-zinc-300'
-            }`}
-          >
-            <p className="font-semibold">{readiness.headline}</p>
-            <p className="mt-0.5 opacity-90">{readiness.detail}</p>
-          </div>
-        </form>
-
-        {/* Right Column: Weekly Monk Scorecard + Due Chores & Quick AI Kitchen Prompt */}
-        <div className="lg:col-span-5 space-y-5">
-          <div className="rounded-2xl border border-zinc-800/80 bg-zinc-950/80 p-5 space-y-4">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Trophy className="h-4 w-4 text-amber-400" />
-                <h3 className="text-sm font-semibold text-zinc-100">Rolling 7-Day Monk Scorecard</h3>
+              <div>
+                <label className="block text-[11px] text-zinc-400 mb-1">Steps</label>
+                <input
+                  type="number"
+                  step="100"
+                  value={draft.steps}
+                  onChange={(e) => setDraft((d) => ({ ...d, steps: e.target.value }))}
+                  className="w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs tabular-nums text-zinc-100"
+                />
               </div>
+            </div>
+
+            <div className="flex flex-col sm:flex-row gap-2">
+              <input
+                type="text"
+                value={draft.win_of_day}
+                onChange={(e) => setDraft((d) => ({ ...d, win_of_day: e.target.value }))}
+                placeholder="Today’s #1 intention or small joyful win…"
+                className="flex-1 rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs text-zinc-100"
+              />
               <button
-                type="button"
-                onClick={() =>
-                  onAskCoach(
-                    'coach',
-                    'Give me a concise 7-day Monk Review across my workouts, protein consistency, sleep/readiness, impulses, and joy moments, plus 2 gentle focus points for the next 3 days.'
-                  )
-                }
-                className="text-[11px] font-medium text-emerald-400 hover:text-emerald-300 inline-flex items-center gap-1"
+                type="submit"
+                disabled={saving}
+                className="rounded-xl bg-emerald-500 px-4 py-2 text-xs font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-50"
               >
-                <Sparkles className="h-3 w-3" />
-                <span>AI Weekly Review</span>
+                {saving ? 'Saving…' : 'Save Check-In'}
               </button>
             </div>
 
-            <div className="grid grid-cols-2 gap-3 text-xs">
-              <div className="rounded-xl border border-zinc-800/70 bg-zinc-900/45 p-3">
-                <span className="text-zinc-400">Workouts Hit</span>
-                <div className="mt-1 text-lg font-bold tabular-nums text-zinc-100">
-                  {scorecard.wkWorkouts} / {profile.weekly_workout_target || 4}
-                </div>
-              </div>
-              <div className="rounded-xl border border-zinc-800/70 bg-zinc-900/45 p-3">
-                <span className="text-zinc-400">Avg Logged Protein</span>
-                <div className="mt-1 text-lg font-bold tabular-nums text-zinc-100">
-                  {scorecard.avgProtein}g
-                  <span className="text-xs font-normal text-zinc-500"> / day</span>
-                </div>
-              </div>
-              <div className="rounded-xl border border-zinc-800/70 bg-zinc-900/45 p-3">
-                <span className="text-zinc-400">Urges Surfed</span>
-                <div className="mt-1 text-lg font-bold tabular-nums text-emerald-400">
-                  {scorecard.surfRate}%
-                  <span className="text-xs font-normal text-zinc-500">
-                    {' '}
-                    ({scorecard.surfedCount}/{scorecard.totalImpulses})
-                  </span>
-                </div>
-              </div>
-              <div className="rounded-xl border border-zinc-800/70 bg-zinc-900/45 p-3">
-                <span className="text-zinc-400">Joy & Hobby Sessions</span>
-                <div className="mt-1 text-lg font-bold tabular-nums text-fuchsia-300">
-                  {scorecard.wkJoyCount}
-                  <span className="text-xs font-normal text-zinc-500"> this week</span>
-                </div>
-              </div>
+            <div className="rounded-xl bg-zinc-900/60 px-3 py-2.5 text-xs text-zinc-300">
+              <span className="font-semibold text-zinc-100">{readiness.headline}: </span>
+              {readiness.detail}
             </div>
+          </form>
+        )}
+      </section>
 
-            {/* Quick Action Bridges */}
-            <div className="space-y-2 pt-1">
+      {/* Accordion 2: 7-Day Monk Scorecard, Shortcuts & Trends */}
+      <section className="rounded-2xl border border-zinc-800/60 bg-zinc-950/75 overflow-hidden">
+        <button
+          type="button"
+          onClick={() => setTrendsOpen((v) => !v)}
+          className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-zinc-900/40 transition"
+        >
+          <div className="min-w-0">
+            <div className="text-xs font-semibold text-zinc-200 flex items-center gap-1.5">
+              <Trophy className="h-3.5 w-3.5 text-amber-400" />
+              <span>7-Day Scorecard &amp; Trends</span>
+            </div>
+            <div className="text-[11px] text-zinc-500 truncate mt-0.5">
+              {scorecard.wkWorkouts}/{profile.weekly_workout_target || 4} workouts · {scorecard.avgProtein}g avg protein · {dueChores.length} chores due · {scorecard.wkJoyCount} joy
+            </div>
+          </div>
+          {trendsOpen ? (
+            <ChevronUp className="h-4 w-4 text-zinc-400 shrink-0" />
+          ) : (
+            <ChevronDown className="h-4 w-4 text-zinc-400 shrink-0" />
+          )}
+        </button>
+
+        {trendsOpen && (
+          <div className="px-4 pb-5 pt-3 space-y-5 border-t border-zinc-800/60">
+            {/* Quick Bridges */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
               <button
                 type="button"
                 onClick={() =>
                   onAskCoach(
                     'kitchen',
-                    'Look at my In-Stock pantry items and how much protein I still need today. Suggest 3 tasty, nutrient-rich meals or snacks I can make in 15 minutes or less.'
+                    'Look at my In-Stock pantry items and remaining protein today. Suggest 2 quick 15-minute high-protein meals.'
                   )
                 }
-                className="w-full flex items-center justify-between rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2.5 text-xs font-medium text-emerald-200 hover:bg-emerald-500/15 transition"
+                className="flex items-center justify-between rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-3 py-2.5 text-emerald-200 hover:bg-emerald-500/15"
               >
-                <span className="flex items-center gap-2">
-                  <Sparkles className="h-4 w-4 text-emerald-400" />
-                  <span>What 15-min high-protein meal can I make right now?</span>
+                <span className="flex items-center gap-1.5 font-medium">
+                  <Sparkles className="h-3.5 w-3.5 text-emerald-400" />
+                  15m AI Meal
                 </span>
                 <ArrowRight className="h-3.5 w-3.5" />
               </button>
 
-              <div className="flex items-center justify-between rounded-xl border border-zinc-800/80 bg-zinc-900/40 px-3.5 py-2.5 text-xs">
-                <span className="text-zinc-300 flex items-center gap-2">
-                  <Compass className="h-4 w-4 text-sky-400" />
-                  <span>
-                    Household Upkeep:{' '}
-                    <strong>{dueChores.length}</strong> task{dueChores.length === 1 ? '' : 's'} due
-                  </span>
+              <button
+                type="button"
+                onClick={() => onOpenTab('chores')}
+                className="flex items-center justify-between rounded-xl border border-zinc-800 bg-zinc-900/50 px-3 py-2.5 text-zinc-200 hover:bg-zinc-900"
+              >
+                <span className="flex items-center gap-1.5">
+                  <Compass className="h-3.5 w-3.5 text-sky-400" />
+                  Chores ({dueChores.length} due)
                 </span>
-                <button
-                  type="button"
-                  onClick={() => onOpenTab('chores')}
-                  className="text-sky-400 hover:text-sky-300 font-medium"
-                >
-                  Open Chores →
-                </button>
+                <ArrowRight className="h-3.5 w-3.5 text-zinc-500" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onOpenTab('joy')}
+                className="flex items-center justify-between rounded-xl border border-zinc-800 bg-zinc-900/50 px-3 py-2.5 text-zinc-200 hover:bg-zinc-900"
+              >
+                <span className="flex items-center gap-1.5">
+                  <HeartHandshake className="h-3.5 w-3.5 text-fuchsia-400" />
+                  Joy Menu
+                </span>
+                <ArrowRight className="h-3.5 w-3.5 text-zinc-500" />
+              </button>
+            </div>
+
+            {/* Charts */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <div className="rounded-xl bg-zinc-900/40 p-3.5">
+                <div className="text-xs font-medium text-zinc-300 flex items-center gap-1.5 mb-2">
+                  <Scale className="h-3.5 w-3.5 text-emerald-400" />
+                  <span>Scale Weight vs. 7-Day Avg</span>
+                </div>
+                {hasWeightPoints ? (
+                  <div className="h-44">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <ComposedChart data={weightSeries}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="#27272a" />
+                        <XAxis dataKey="label" tick={{ fontSize: 10, fill: '#a1a1aa' }} />
+                        <YAxis domain={['dataMin - 2', 'dataMax + 2']} tick={{ fontSize: 10, fill: '#a1a1aa' }} width={36} />
+                        <Tooltip
+                          contentStyle={{
+                            backgroundColor: '#09090b',
+                            border: '1px solid #27272a',
+                            borderRadius: '10px',
+                            fontSize: '11px',
+                          }}
+                        />
+                        <Scatter name="Daily (lbs)" dataKey="weight" fill="#71717a" />
+                        <Line type="monotone" name="7-Day Avg" dataKey="ma7" stroke="#10b981" strokeWidth={2} dot={false} connectNulls />
+                      </ComposedChart>
+                    </ResponsiveContainer>
+                  </div>
+                ) : (
+                  <div className="h-32 flex items-center justify-center text-xs text-zinc-500">
+                    Log scale weight to plot your 7-day trend.
+                  </div>
+                )}
               </div>
 
-              <div className="flex items-center justify-between rounded-xl border border-zinc-800/80 bg-zinc-900/40 px-3.5 py-2.5 text-xs">
-                <span className="text-zinc-300 flex items-center gap-2">
-                  <HeartHandshake className="h-4 w-4 text-fuchsia-400" />
-                  <span>Free 20 mins? Pick from your Joy Menu instead of scrolling</span>
-                </span>
-                <button
-                  type="button"
-                  onClick={() => onOpenTab('joy')}
-                  className="text-fuchsia-400 hover:text-fuchsia-300 font-medium"
-                >
-                  Joy Menu →
-                </button>
+              <div className="rounded-xl bg-zinc-900/40 p-3.5">
+                <div className="text-xs font-medium text-zinc-300 flex items-center gap-1.5 mb-2">
+                  <Utensils className="h-3.5 w-3.5 text-amber-400" />
+                  <span>14-Day Protein Consistency</span>
+                </div>
+                <div className="h-44">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={consistencySeries}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#27272a" />
+                      <XAxis dataKey="label" tick={{ fontSize: 10, fill: '#a1a1aa' }} />
+                      <YAxis tick={{ fontSize: 10, fill: '#a1a1aa' }} width={34} />
+                      <Tooltip
+                        contentStyle={{
+                          backgroundColor: '#09090b',
+                          border: '1px solid #27272a',
+                          borderRadius: '10px',
+                          fontSize: '11px',
+                        }}
+                      />
+                      <Bar dataKey="protein" name="Protein (g)" fill="#f59e0b" radius={[4, 4, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
               </div>
             </div>
           </div>
-        </div>
-      </div>
-
-      {/* Trend Charts: 7-Day Weight Moving Average & 14-Day Protein Consistency */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        <div className="rounded-2xl border border-zinc-800/80 bg-zinc-950/80 p-5">
-          <div className="flex items-center justify-between mb-3">
-            <div>
-              <h3 className="text-sm font-semibold text-zinc-100 flex items-center gap-2">
-                <Scale className="h-4 w-4 text-emerald-400" />
-                <span>Scale Weight vs. 7-Day Moving Average</span>
-              </h3>
-              <p className="text-xs text-zinc-400">
-                Filters out daily water/sodium noise just like a 7-day EMA.
-              </p>
-            </div>
-          </div>
-          {hasWeightPoints ? (
-            <div className="h-52">
-              <ResponsiveContainer width="100%" height="100%">
-                <ComposedChart data={weightSeries}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#27272a" />
-                  <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#a1a1aa' }} />
-                  <YAxis
-                    domain={['dataMin - 2', 'dataMax + 2']}
-                    tick={{ fontSize: 11, fill: '#a1a1aa' }}
-                    width={42}
-                  />
-                  <Tooltip
-                    contentStyle={{
-                      backgroundColor: '#09090b',
-                      border: '1px solid #27272a',
-                      borderRadius: '12px',
-                      fontSize: '12px',
-                    }}
-                  />
-                  <Scatter name="Daily Scale (lbs)" dataKey="weight" fill="#71717a" />
-                  <Line
-                    type="monotone"
-                    name="7-Day Avg (lbs)"
-                    dataKey="ma7"
-                    stroke="#10b981"
-                    strokeWidth={2.5}
-                    dot={false}
-                    connectNulls
-                  />
-                </ComposedChart>
-              </ResponsiveContainer>
-            </div>
-          ) : (
-            <div className="h-52 flex items-center justify-center rounded-xl border border-dashed border-zinc-800 text-xs text-zinc-500">
-              Log your scale weight in the Morning Check-In above to plot your 7-day EMA trendline.
-            </div>
-          )}
-        </div>
-
-        <div className="rounded-2xl border border-zinc-800/80 bg-zinc-950/80 p-5">
-          <div className="flex items-center justify-between mb-3">
-            <div>
-              <h3 className="text-sm font-semibold text-zinc-100 flex items-center gap-2">
-                <Utensils className="h-4 w-4 text-amber-400" />
-                <span>14-Day Protein & Training Consistency</span>
-              </h3>
-              <p className="text-xs text-zinc-400">
-                Daily protein grams logged (target: {profile.protein_target_g || 150}g).
-              </p>
-            </div>
-          </div>
-          <div className="h-52">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={consistencySeries}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#27272a" />
-                <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#a1a1aa' }} />
-                <YAxis tick={{ fontSize: 11, fill: '#a1a1aa' }} width={38} />
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: '#09090b',
-                    border: '1px solid #27272a',
-                    borderRadius: '12px',
-                    fontSize: '12px',
-                  }}
-                />
-                <Bar dataKey="protein" name="Protein (g)" fill="#f59e0b" radius={[6, 6, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
-      </div>
+        )}
+      </section>
     </div>
   );
 }

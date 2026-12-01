@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { X, Download, Save, Copy, Check, HeartPulse } from 'lucide-react';
+import { X, Download, Save, Copy, Check, HeartPulse, Trash2 } from 'lucide-react';
 
 export default function ProfileSettingsModal({
   profile,
   onClose,
   onSaveProfile,
   onExportBackup,
+  onResetAllData,
 }) {
   const totalHeight = profile.height_inches ? Number(profile.height_inches) : null;
   const initFt = totalHeight !== null ? String(Math.floor(totalHeight / 12)) : '';
@@ -31,6 +32,20 @@ export default function ProfileSettingsModal({
   });
   const [saving, setSaving] = useState(false);
   const [copiedShortcut, setCopiedShortcut] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [resetting, setResetting] = useState(false);
+
+  const handleConfirmReset = async () => {
+    if (!onResetAllData) return;
+    setResetting(true);
+    try {
+      await onResetAllData();
+      setConfirmReset(false);
+      onClose();
+    } finally {
+      setResetting(false);
+    }
+  };
 
   const shortcutTemplate = 'livelikeamonk://health-sync?weight=178.4&steps=6500&sleep=7.5';
 
@@ -271,7 +286,7 @@ export default function ProfileSettingsModal({
               </button>
             </div>
             <p className="text-sky-200/85 leading-relaxed">
-              Apple reserves direct HealthKit API for \$99/yr Developer accounts, so LiveLikeAMonk
+              Apple reserves direct HealthKit API for $99/yr Developer accounts, so LiveLikeAMonk
               supports free 1-tap sync from the built-in iPhone <strong>Shortcuts</strong> app:
             </p>
             <ol className="list-decimal pl-4 space-y-0.5 text-sky-200/85">
@@ -302,6 +317,48 @@ export default function ProfileSettingsModal({
               <span>{saving ? 'Saving…' : 'Save Targets'}</span>
             </button>
           </div>
+
+          {/* Start Fresh Reset (Strictly Isolated to LiveLikeAMonk life_* Tables) */}
+          {onResetAllData && (
+            <div className="rounded-xl border border-rose-500/25 bg-rose-500/5 p-3.5 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <div className="font-semibold text-rose-300">Start Fresh (Reset LiveLikeAMonk)</div>
+                  <div className="text-[11px] text-zinc-400">
+                    Clears only your LiveLikeAMonk logs &amp; templates (never touches Personal Finance).
+                  </div>
+                </div>
+                {!confirmReset ? (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmReset(true)}
+                    className="shrink-0 inline-flex items-center gap-1 rounded-xl border border-rose-500/35 bg-rose-500/10 px-3 py-1.5 text-[11px] font-medium text-rose-300 hover:bg-rose-500/20"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    <span>Clear Data</span>
+                  </button>
+                ) : (
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setConfirmReset(false)}
+                      className="rounded-lg border border-zinc-700 px-2.5 py-1 text-[11px] text-zinc-300"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      disabled={resetting}
+                      onClick={handleConfirmReset}
+                      className="rounded-lg bg-rose-500 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-rose-400 disabled:opacity-50"
+                    >
+                      {resetting ? 'Clearing…' : 'Confirm Clear'}
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
         </form>
       </div>
     </div>

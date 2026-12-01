@@ -420,18 +420,18 @@ export default function NutritionTab({
               <span>{savingMeal ? 'Logging…' : 'Log Meal'}</span>
             </button>
 
-            {/* 1-Tap Staples */}
-            <div className="pt-2 border-t border-zinc-800/80 space-y-2">
-              <div className="text-[11px] font-medium text-zinc-400">1-Tap High-Protein Staples:</div>
-              <div className="flex flex-wrap gap-1.5">
+            {/* 1-Tap Staples (Clean Horizontal Scroll Strip) */}
+            <div className="pt-2 border-t border-zinc-800/60 space-y-1.5">
+              <div className="text-[11px] text-zinc-500">Quick high-protein staples:</div>
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
                 {QUICK_MEAL_PRESETS.map((p) => (
                   <button
                     key={p.label}
                     type="button"
                     onClick={() => handlePresetAdd(p)}
-                    className="rounded-lg border border-zinc-800 bg-zinc-900/70 px-2.5 py-1 text-[11px] text-zinc-300 hover:border-emerald-500/40 hover:text-emerald-300 transition"
+                    className="shrink-0 rounded-full border border-zinc-800 bg-zinc-900/70 px-3 py-1 text-[11px] text-zinc-300 hover:border-emerald-500/40 hover:text-emerald-300 transition"
                   >
-                    + {p.label} ({p.protein_g}g P)
+                    + {p.label.split('+')[0].trim()} ({p.protein_g}g)
                   </button>
                 ))}
               </div>

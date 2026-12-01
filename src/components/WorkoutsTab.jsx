@@ -241,27 +241,26 @@ export default function WorkoutsTab({
   return (
     <div className="space-y-6">
       {/* Rolling Split Selector & Rest Timer Bar */}
-      <div className="rounded-2xl border border-zinc-800/80 bg-zinc-950/80 p-5 space-y-4">
+      <div className="rounded-2xl border border-zinc-800/60 bg-zinc-950/80 p-4 sm:p-5 space-y-3.5">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div>
-            <h2 className="text-base font-bold text-zinc-100 flex items-center gap-2">
+            <h2 className="text-sm sm:text-base font-bold text-zinc-100 flex items-center gap-2">
               <Dumbbell className="h-4 w-4 text-emerald-400" />
-              <span>Rolling Split Planner & Progressive Overload Logger</span>
+              <span>Workout Planner</span>
             </h2>
             <p className="text-xs text-zinc-400">
-              Queue rotates <code className="font-mono text-zinc-300">Push → Pull → Legs → Core</code>{' '}
-              automatically—never tied to rigid weekdays. Next up:{' '}
+              Next in queue:{' '}
               <strong className="text-emerald-400">
                 {SPLIT_META[queueState.nextSplit]?.label}
-              </strong>
-              .
+              </strong>{' '}
+              (Push → Pull → Legs → Core)
             </p>
           </div>
 
           {/* Built-in Rest Countdown */}
-          <div className="flex items-center gap-2 rounded-xl border border-zinc-800 bg-zinc-900/70 px-3 py-2 text-xs">
-            <Timer className="h-4 w-4 text-sky-400" />
-            <span className="font-mono font-semibold tabular-nums text-zinc-100 min-w-[46px]">
+          <div className="flex items-center gap-2 rounded-xl border border-zinc-800/70 bg-zinc-900/60 px-3 py-1.5 text-xs self-start md:self-auto">
+            <Timer className="h-3.5 w-3.5 text-sky-400" />
+            <span className="font-mono font-semibold tabular-nums text-zinc-100 min-w-[42px]">
               {Math.floor(restSeconds / 60)}:{String(restSeconds % 60).padStart(2, '0')}
             </span>
             {[60, 90, 120].map((s) => (
@@ -269,7 +268,7 @@ export default function WorkoutsTab({
                 key={s}
                 type="button"
                 onClick={() => startRestTimer(s)}
-                className="rounded-lg bg-zinc-800 px-2 py-1 text-[11px] font-medium text-zinc-300 hover:bg-zinc-700"
+                className="rounded-lg bg-zinc-800 px-2 py-0.5 text-[11px] font-medium text-zinc-300 hover:bg-zinc-700"
               >
                 {s}s
               </button>
@@ -290,8 +289,8 @@ export default function WorkoutsTab({
           </div>
         </div>
 
-        {/* Split Pills */}
-        <div className="flex flex-wrap gap-2">
+        {/* Clean Single-Row Horizontal Scrollable Split Pills */}
+        <div className="flex items-center gap-2 overflow-x-auto pb-1">
           {SPLIT_KEYS.map((key) => {
             const meta = SPLIT_META[key];
             const isSelected = activeSplit === key;
@@ -301,12 +300,12 @@ export default function WorkoutsTab({
                 key={key}
                 type="button"
                 onClick={() => setActiveSplit(key)}
-                className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-medium transition ${
+                className={`shrink-0 inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition ${
                   isSelected
                     ? key === 'rescue'
                       ? 'border-fuchsia-500 bg-fuchsia-500 text-zinc-950 font-semibold'
                       : 'border-emerald-500 bg-emerald-500 text-zinc-950 font-semibold'
-                    : 'border-zinc-800 bg-zinc-900/60 text-zinc-300 hover:border-zinc-700'
+                    : 'border-zinc-800/80 bg-zinc-900/60 text-zinc-300 hover:border-zinc-700'
                 }`}
               >
                 {key === 'rescue' && <Zap className="h-3.5 w-3.5" />}
