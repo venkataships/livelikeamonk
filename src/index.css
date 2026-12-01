@@ -11,6 +11,20 @@
     color-scheme: light;
   }
 
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+
+  html,
+  body,
+  #root {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: clip;
+    overscroll-behavior-x: none;
+  }
+
   body {
     background-color: #09090b;
     color: #f4f4f5;
@@ -37,8 +51,27 @@
   padding-top: max(0.75rem, env(safe-area-inset-top));
 }
 
+.pt-mobile-header {
+  padding-top: calc(max(0.75rem, env(safe-area-inset-top)) + 3.85rem);
+}
+
+@media (min-width: 768px) {
+  .pt-mobile-header {
+    padding-top: 1.5rem;
+  }
+}
+
 .pb-safe {
   padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+/* Prevent iOS Safari & WKWebView auto-zoom on form input focus (overrides Tailwind text-xs on touch devices) */
+@media (max-width: 767px) {
+  input:not([type="checkbox"]):not([type="radio"]),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
 }
 
 ::-webkit-scrollbar {
@@ -69,8 +102,9 @@ html.light ::-webkit-scrollbar-thumb:hover {
 html.light .bg-\[\#09090b\] {
   background-color: #f8fafc !important;
 }
-html.light .bg-\[\#09090b\]\/90 {
-  background-color: rgba(255, 255, 255, 0.92) !important;
+html.light .bg-\[\#09090b\]\/90,
+html.light .bg-\[\#09090b\]\/95 {
+  background-color: rgba(255, 255, 255, 0.94) !important;
 }
 html.light .bg-black\/75 {
   background-color: rgba(15, 23, 42, 0.45) !important;

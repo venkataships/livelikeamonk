@@ -706,7 +706,7 @@ export default function CoachTab({
                 ? 'Ask e.g. "I have eggs, spinach, Greek yogurt & sourdough—what quick dinner hits 40g protein?"'
                 : 'Ask about today’s workout, meal macros, urge surfing, or weekly gameplan…'
             }
-            className="flex-1 rounded-xl border border-zinc-800 bg-zinc-900 px-3.5 py-2.5 text-xs text-zinc-100 focus:border-emerald-500 focus:outline-none"
+            className="flex-1 min-w-0 rounded-xl border border-zinc-800 bg-zinc-900 px-3.5 py-2.5 text-xs text-zinc-100 focus:border-emerald-500 focus:outline-none"
           />
           <button
             type="submit"

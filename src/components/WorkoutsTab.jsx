@@ -327,10 +327,10 @@ export default function WorkoutsTab({
                 `Customize today’s ${SPLIT_META[activeSplit]?.label} session based on my recent lift numbers, morning readiness, and equipment.`
               )
             }
-            className="ml-auto inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs font-medium text-emerald-300 hover:bg-emerald-500/20"
+            className="shrink-0 ml-auto inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs font-medium text-emerald-300 hover:bg-emerald-500/20"
           >
             <Sparkles className="h-3.5 w-3.5" />
-            <span>Ask AI Coach to Adapt Workout</span>
+            <span>AI Adapt</span>
           </button>
         </div>
       </div>
@@ -461,15 +461,15 @@ export default function WorkoutsTab({
                       placeholder="lbs"
                       value={s.weight}
                       onChange={(e) => updateSetField(exIdx, sIdx, 'weight', e.target.value)}
-                      className="w-16 rounded-lg border border-zinc-800 bg-zinc-900 px-2 py-1 text-xs tabular-nums text-zinc-100"
+                      className="flex-1 min-w-0 sm:flex-none sm:w-16 rounded-lg border border-zinc-800 bg-zinc-900 px-2 py-1 text-xs tabular-nums text-zinc-100"
                     />
-                    <span className="text-[11px] text-zinc-500">×</span>
+                    <span className="text-[11px] text-zinc-500 shrink-0">×</span>
                     <input
                       type="number"
                       placeholder="reps"
                       value={s.reps}
                       onChange={(e) => updateSetField(exIdx, sIdx, 'reps', e.target.value)}
-                      className="w-14 rounded-lg border border-zinc-800 bg-zinc-900 px-2 py-1 text-xs tabular-nums text-zinc-100"
+                      className="flex-1 min-w-0 sm:flex-none sm:w-14 rounded-lg border border-zinc-800 bg-zinc-900 px-2 py-1 text-xs tabular-nums text-zinc-100"
                     />
                   </div>
                 ))}
@@ -491,7 +491,7 @@ export default function WorkoutsTab({
               }
             }}
             placeholder="Add another exercise (e.g. Bulgarian Split Squat, Dips, Zone-2 Bike)…"
-            className="flex-1 rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs text-zinc-100"
+            className="flex-1 min-w-0 rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs text-zinc-100"
           />
           <button
             type="button"

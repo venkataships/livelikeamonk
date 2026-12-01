@@ -401,11 +401,11 @@ export default function TodayHub({
   }, [draft.sleep_hours, draft.bodyweight_lbs, todayCheckin]);
 
   return (
-    <div className="space-y-4 max-w-4xl mx-auto">
+    <div className="w-full max-w-4xl mx-auto space-y-4">
       {/* Slim Starter Blueprint Strip (when DB is completely fresh) */}
       {isStarterEmpty && (
         <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2 text-xs text-emerald-200">
+          <div className="flex items-center gap-2 text-xs text-emerald-200 min-w-0 flex-1">
             <Sparkles className="h-4 w-4 text-emerald-400 shrink-0" />
             <span>Fresh slate! Want starter Push/Pull/Legs templates, pantry &amp; joy menu?</span>
           </div>
@@ -413,7 +413,7 @@ export default function TodayHub({
             type="button"
             disabled={seedingStarter}
             onClick={onLoadStarterBlueprint}
-            className="rounded-xl bg-emerald-500 px-3.5 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-50"
+            className="shrink-0 rounded-xl bg-emerald-500 px-3.5 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-50"
           >
             {seedingStarter ? 'Loading…' : 'Load Starter Blueprint'}
           </button>
@@ -423,9 +423,9 @@ export default function TodayHub({
       {/* ================================================================= */}
       {/* LAYER 1: CALM MORNING RITUAL & HABIT LOG (Top of Home Screen)     */}
       {/* ================================================================= */}
-      <section className="rounded-2xl border border-zinc-800/70 bg-zinc-950/90 p-5 space-y-4">
+      <section className="rounded-2xl border border-zinc-800/70 bg-zinc-950/90 p-4 sm:p-5 space-y-3.5">
         <div className="flex items-center justify-between gap-2">
-          <div>
+          <div className="min-w-0">
             <h2 className="text-base font-semibold tracking-tight text-zinc-100">
               {getTimeGreeting()}
             </h2>
@@ -434,7 +434,7 @@ export default function TodayHub({
           <button
             type="button"
             onClick={() => quickPatch({ sunlight_done: !draft.sunlight_done })}
-            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition ${
+            className={`shrink-0 inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition ${
               draft.sunlight_done
                 ? 'border-amber-500/40 bg-amber-500/15 text-amber-300'
                 : 'border-zinc-800 bg-zinc-900/70 text-zinc-400 hover:text-zinc-200'
@@ -446,9 +446,9 @@ export default function TodayHub({
         </div>
 
         {/* Wake-Up & Phone-in-Bed Clean Row */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-          <div className="flex items-center justify-between gap-3 rounded-xl bg-zinc-900/50 px-3.5 py-2.5">
-            <span className="flex items-center gap-2 text-xs text-zinc-300">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+          <div className="flex items-center justify-between gap-2 rounded-xl bg-zinc-900/50 px-3 py-2.5">
+            <span className="flex items-center gap-2 text-xs text-zinc-300 shrink-0">
               <Clock className="h-3.5 w-3.5 text-sky-400" />
               <span>Woke up</span>
             </span>
@@ -456,12 +456,12 @@ export default function TodayHub({
               type="time"
               value={draft.wake_time}
               onChange={(e) => quickPatch({ wake_time: e.target.value })}
-              className="rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1 text-xs tabular-nums text-zinc-100"
+              className="rounded-lg border border-zinc-800 bg-zinc-950 px-2 py-1 text-xs tabular-nums text-zinc-100 max-w-[140px]"
             />
           </div>
 
-          <div className="flex items-center justify-between gap-2 rounded-xl bg-zinc-900/50 px-3.5 py-2.5">
-            <span className="flex items-center gap-2 text-xs text-zinc-300">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-zinc-900/50 px-3 py-2.5">
+            <span className="flex items-center gap-2 text-xs text-zinc-300 shrink-0">
               <Smartphone className="h-3.5 w-3.5 text-amber-400" />
               <span>Phone in bed</span>
             </span>
@@ -613,14 +613,14 @@ export default function TodayHub({
                 placeholder="e.g. Woke up at 8:30 and looked at phone for 20 mins"
                 className="w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs text-zinc-100"
               />
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                 <input
                   type="time"
                   value={slipDraft.occurred_time}
                   onChange={(e) =>
                     setSlipDraft((prev) => ({ ...prev, occurred_time: e.target.value }))
                   }
-                  className="rounded-xl border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs tabular-nums text-zinc-100"
+                  className="w-full min-w-0 rounded-xl border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs tabular-nums text-zinc-100"
                 />
                 <input
                   type="number"
@@ -631,12 +631,12 @@ export default function TodayHub({
                     setSlipDraft((prev) => ({ ...prev, duration_minutes: e.target.value }))
                   }
                   placeholder="Mins"
-                  className="rounded-xl border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs tabular-nums text-zinc-100"
+                  className="w-full min-w-0 rounded-xl border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs tabular-nums text-zinc-100"
                 />
                 <button
                   type="submit"
                   disabled={savingSlip || !slipDraft.description.trim()}
-                  className="rounded-xl bg-amber-400 px-3 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-amber-300 disabled:opacity-50"
+                  className="col-span-2 sm:col-span-1 rounded-xl bg-amber-400 px-3 py-2 text-xs font-semibold text-zinc-950 hover:bg-amber-300 disabled:opacity-50"
                 >
                   {savingSlip ? 'Saving…' : 'Log'}
                 </button>
@@ -659,7 +659,7 @@ export default function TodayHub({
       {/* LAYER 2: SLEEK WORKOUT STRIP + 4 MINIMAL DAILY ANCHORS            */}
       {/* ================================================================= */}
       <section
-        className={`rounded-2xl border px-4 py-3.5 flex flex-wrap items-center justify-between gap-3 ${
+        className={`rounded-2xl border px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
           queueState.workedOutToday
             ? 'border-emerald-500/25 bg-emerald-500/10'
             : queueState.neverMissTwiceAlert
@@ -667,21 +667,21 @@ export default function TodayHub({
             : 'border-zinc-800/70 bg-zinc-950/80'
         }`}
       >
-        <div className="flex items-center gap-3 min-w-0">
+        <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
           {queueState.workedOutToday ? (
-            <CheckCircle2 className="h-5 w-5 text-emerald-400 shrink-0" />
+            <CheckCircle2 className="h-5 w-5 text-emerald-400 shrink-0 mt-0.5 sm:mt-0" />
           ) : queueState.neverMissTwiceAlert ? (
-            <AlertTriangle className="h-5 w-5 text-amber-400 shrink-0" />
+            <AlertTriangle className="h-5 w-5 text-amber-400 shrink-0 mt-0.5 sm:mt-0" />
           ) : (
-            <Flame className="h-5 w-5 text-emerald-400 shrink-0" />
+            <Flame className="h-5 w-5 text-emerald-400 shrink-0 mt-0.5 sm:mt-0" />
           )}
-          <div className="min-w-0">
-            <div className="text-xs font-semibold text-zinc-100 truncate">
+          <div className="min-w-0 flex-1">
+            <div className="text-xs font-semibold text-zinc-100">
               {queueState.workedOutToday
                 ? 'Workout Complete Today'
                 : `Next Up: ${nextSplitInfo.label}`}
             </div>
-            <div className="text-[11px] text-zinc-400 truncate">
+            <div className="text-[11px] text-zinc-400 leading-snug mt-0.5">
               {queueState.workedOutToday
                 ? 'Refuel with protein, water & calm rest.'
                 : queueState.neverMissTwiceAlert
@@ -713,15 +713,15 @@ export default function TodayHub({
       </section>
 
       {/* Minimal 2x2 Daily Anchor Grid */}
-      <section className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <section className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
         <button
           type="button"
           onClick={() => onOpenTab('workouts')}
-          className="text-left rounded-2xl border border-zinc-800/60 bg-zinc-950/75 p-4 hover:border-zinc-700 transition"
+          className="min-w-0 text-left rounded-2xl border border-zinc-800/60 bg-zinc-950/75 p-3.5 sm:p-4 hover:border-zinc-700 transition"
         >
           <div className="flex items-center justify-between text-[11px] text-zinc-400">
-            <span>Workouts (7d)</span>
-            <Dumbbell className="h-3.5 w-3.5 text-emerald-400" />
+            <span className="truncate">Workouts (7d)</span>
+            <Dumbbell className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
           </div>
           <div className="mt-1.5 text-xl font-semibold tabular-nums text-zinc-100">
             {queueState.workoutsLast7Days}
@@ -737,11 +737,11 @@ export default function TodayHub({
         <button
           type="button"
           onClick={() => onOpenTab('nutrition')}
-          className="text-left rounded-2xl border border-zinc-800/60 bg-zinc-950/75 p-4 hover:border-zinc-700 transition"
+          className="min-w-0 text-left rounded-2xl border border-zinc-800/60 bg-zinc-950/75 p-3.5 sm:p-4 hover:border-zinc-700 transition"
         >
           <div className="flex items-center justify-between text-[11px] text-zinc-400">
-            <span>Protein</span>
-            <Utensils className="h-3.5 w-3.5 text-amber-400" />
+            <span className="truncate">Protein</span>
+            <Utensils className="h-3.5 w-3.5 text-amber-400 shrink-0" />
           </div>
           <div className="mt-1.5 text-xl font-semibold tabular-nums text-zinc-100">
             {todayNutrition.protein_g}g
@@ -754,20 +754,20 @@ export default function TodayHub({
           </div>
         </button>
 
-        <div className="rounded-2xl border border-zinc-800/60 bg-zinc-950/75 p-4">
+        <div className="min-w-0 rounded-2xl border border-zinc-800/60 bg-zinc-950/75 p-3.5 sm:p-4">
           <div className="flex items-center justify-between text-[11px] text-zinc-400">
-            <span>Water</span>
-            <Droplets className="h-3.5 w-3.5 text-sky-400" />
+            <span className="truncate">Water</span>
+            <Droplets className="h-3.5 w-3.5 text-sky-400 shrink-0" />
           </div>
           <div className="mt-1.5 flex items-baseline justify-between gap-1">
-            <div className="text-xl font-semibold tabular-nums text-zinc-100">
+            <div className="text-xl font-semibold tabular-nums text-zinc-100 truncate">
               {draft.water_oz || 0}
               <span className="text-xs font-normal text-zinc-500"> oz</span>
             </div>
             <button
               type="button"
               onClick={() => quickPatch({ water_oz: (Number(draft.water_oz) || 0) + 12 })}
-              className="rounded-lg bg-sky-500/15 px-2 py-0.5 text-[11px] font-medium text-sky-300 hover:bg-sky-500/25"
+              className="shrink-0 rounded-lg bg-sky-500/15 px-2 py-0.5 text-[11px] font-medium text-sky-300 hover:bg-sky-500/25"
             >
               +12
             </button>
@@ -777,19 +777,19 @@ export default function TodayHub({
           </div>
         </div>
 
-        <div className="rounded-2xl border border-zinc-800/60 bg-zinc-950/75 p-4">
+        <div className="min-w-0 rounded-2xl border border-zinc-800/60 bg-zinc-950/75 p-3.5 sm:p-4">
           <div className="flex items-center justify-between text-[11px] text-zinc-400">
-            <span>Steps</span>
-            <Footprints className="h-3.5 w-3.5 text-violet-400" />
+            <span className="truncate">Steps</span>
+            <Footprints className="h-3.5 w-3.5 text-violet-400 shrink-0" />
           </div>
           <div className="mt-1.5 flex items-baseline justify-between gap-1">
-            <div className="text-xl font-semibold tabular-nums text-zinc-100">
+            <div className="text-xl font-semibold tabular-nums text-zinc-100 truncate">
               {(Number(draft.steps) || 0).toLocaleString()}
             </div>
             <button
               type="button"
               onClick={() => quickPatch({ steps: (Number(draft.steps) || 0) + 2000 })}
-              className="rounded-lg bg-violet-500/15 px-2 py-0.5 text-[11px] font-medium text-violet-300 hover:bg-violet-500/25"
+              className="shrink-0 rounded-lg bg-violet-500/15 px-2 py-0.5 text-[11px] font-medium text-violet-300 hover:bg-violet-500/25"
             >
               +2k
             </button>
@@ -811,7 +811,7 @@ export default function TodayHub({
           onClick={() => setReadinessOpen((v) => !v)}
           className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-zinc-900/40 transition"
         >
-          <div className="min-w-0">
+          <div className="flex-1 min-w-0">
             <div className="text-xs font-semibold text-zinc-200">Body &amp; Readiness Check-In</div>
             <div className="text-[11px] text-zinc-500 truncate mt-0.5">{readinessSummary}</div>
           </div>
@@ -943,9 +943,9 @@ export default function TodayHub({
           onClick={() => setTrendsOpen((v) => !v)}
           className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-zinc-900/40 transition"
         >
-          <div className="min-w-0">
+          <div className="flex-1 min-w-0">
             <div className="text-xs font-semibold text-zinc-200 flex items-center gap-1.5">
-              <Trophy className="h-3.5 w-3.5 text-amber-400" />
+              <Trophy className="h-3.5 w-3.5 text-amber-400 shrink-0" />
               <span>7-Day Scorecard &amp; Trends</span>
             </div>
             <div className="text-[11px] text-zinc-500 truncate mt-0.5">

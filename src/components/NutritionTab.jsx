@@ -298,7 +298,7 @@ export default function NutritionTab({
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         {/* Left: Meal Logger + Quick Presets */}
-        <div className="lg:col-span-7 space-y-5">
+        <div className="min-w-0 lg:col-span-7 space-y-5">
           <form
             onSubmit={handleSubmitMeal}
             className="rounded-2xl border border-zinc-800/80 bg-zinc-950/80 p-5 space-y-4"
@@ -482,7 +482,7 @@ export default function NutritionTab({
         </div>
 
         {/* Right: Smart Pantry + AI Kitchen Chef Bridge + Auto Grocery Shortlist */}
-        <div className="lg:col-span-5 space-y-5">
+        <div className="min-w-0 lg:col-span-5 space-y-5">
           <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-4 space-y-2.5">
             <div className="flex items-center gap-2 text-emerald-300 font-semibold text-sm">
               <ChefHat className="h-4 w-4" />
@@ -516,13 +516,13 @@ export default function NutritionTab({
               <span className="text-[11px] text-zinc-500">Tap badge to cycle status</span>
             </div>
 
-            <form onSubmit={handleAddPantry} className="flex gap-2">
+            <form onSubmit={handleAddPantry} className="flex flex-wrap sm:flex-nowrap gap-2">
               <input
                 type="text"
                 value={newPantryName}
                 onChange={(e) => setNewPantryName(e.target.value)}
                 placeholder="Add staple (e.g. Salmon, Tempeh, Kimchi)…"
-                className="flex-1 rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs text-zinc-100"
+                className="flex-1 min-w-0 rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs text-zinc-100"
               />
               <select
                 value={newPantryCat}

@@ -796,9 +796,9 @@ function SanctuaryShell({ session, aalInfo, signOut }) {
   const moreTabActive = ['mindfulness', 'chores', 'joy'].includes(activeTab);
 
   return (
-    <div className="min-h-screen bg-[#09090b] text-zinc-100">
-      {/* Top Sticky Bar */}
-      <header className="sticky top-0 z-30 border-b border-zinc-800/60 bg-[#09090b]/90 backdrop-blur-md">
+    <div className="min-h-screen w-full max-w-full overflow-x-clip bg-[#09090b] text-zinc-100">
+      {/* Top Fixed (Mobile) / Sticky (Desktop) Bar */}
+      <header className="fixed top-0 inset-x-0 md:sticky z-30 border-b border-zinc-800/60 bg-[#09090b]/95 backdrop-blur-lg">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 pt-safe pb-2.5 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <div className="flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400">
@@ -901,7 +901,7 @@ function SanctuaryShell({ session, aalInfo, signOut }) {
       </header>
 
       {/* Main Content */}
-      <main className="mx-auto max-w-7xl px-4 sm:px-6 pt-6 pb-24 md:pb-8">
+      <main className="w-full mx-auto max-w-7xl px-3.5 sm:px-6 pt-mobile-header pb-24 md:pb-8">
         {healthSyncNotice && (
           <div className="mb-4 rounded-xl border border-emerald-500/35 bg-emerald-500/15 p-3 text-xs text-emerald-200">
             ✨ {healthSyncNotice}
