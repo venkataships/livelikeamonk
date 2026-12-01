@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Flame,
   LayoutDashboard,
@@ -14,8 +14,12 @@ import {
   LogOut,
   ShieldCheck,
   RefreshCw,
+  Fingerprint,
+  Lock,
 } from 'lucide-react';
 import AuthVaultGate from './components/AuthVaultGate';
+import VaultLockScreen from './components/VaultLockScreen';
+import BiometricLockModal from './components/BiometricLockModal';
 import TodayHub from './components/TodayHub';
 import WorkoutsTab from './components/WorkoutsTab';
 import NutritionTab from './components/NutritionTab';
@@ -27,6 +31,13 @@ import ProfileSettingsModal from './components/ProfileSettingsModal';
 import { supabase } from './lib/supabase';
 import { applyTheme, loadTheme, saveTheme } from './lib/theme';
 import { getLocalDateStr } from './lib/lifeAnalytics';
+import {
+  getSavedBiometricCredential,
+  isPersistedScreenLocked,
+  loadLockSettings,
+  saveLockSettings,
+  setPersistedScreenLocked,
+} from './lib/screenLock';
 import {
   STARTER_CHORES,
   STARTER_HOBBIES,
@@ -62,6 +73,106 @@ function SanctuaryShell({ session, aalInfo, signOut }) {
   const [theme, setTheme] = useState(() => loadTheme());
   const [activeTab, setActiveTab] = useState('today');
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [biometricModalOpen, setBiometricModalOpen] = useState(false);
+
+  // Screen Lock & WebAuthn Touch ID / Face ID state
+  const [lockSettings, setLockSettings] = useState(() => loadLockSettings());
+  const [isScreenLocked, setIsScreenLocked] = useState(() => isPersistedScreenLocked());
+  const [lockReason, setLockReason] = useState(() =>
+    isPersistedScreenLocked() ? 'Sanctuary screen remained locked across refresh.' : ''
+  );
+  const [hasBiometricEnrolled, setHasBiometricEnrolled] = useState(() =>
+    Boolean(getSavedBiometricCredential(session?.user?.id))
+  );
+  const lastActivityAtRef = useRef(Date.now());
+
+  const triggerScreenLock = useCallback((reason = 'Locked automatically due to inactivity.') => {
+    setPersistedScreenLocked(true);
+    setLockReason(reason);
+    setIsScreenLocked(true);
+  }, []);
+
+  const handleUnlockScreen = useCallback(() => {
+    lastActivityAtRef.current = Date.now();
+    setPersistedScreenLocked(false);
+    setLockReason('');
+    setIsScreenLocked(false);
+  }, []);
+
+  const handleUpdateLockSettings = useCallback((nextSettings) => {
+    const saved = saveLockSettings(nextSettings);
+    setLockSettings(saved);
+    lastActivityAtRef.current = Date.now();
+  }, []);
+
+  const handleFullSignOut = useCallback(() => {
+    setPersistedScreenLocked(false);
+    signOut();
+  }, [signOut]);
+
+  useEffect(() => {
+    setHasBiometricEnrolled(Boolean(getSavedBiometricCredential(session?.user?.id)));
+  }, [session?.user?.id]);
+
+  // Activity tracker, auto-lock timer, optional tab-hide lock, and Cmd+Shift+L shortcut
+  useEffect(() => {
+    if (isScreenLocked) return undefined;
+
+    lastActivityAtRef.current = Date.now();
+    let lastTouchWrite = 0;
+
+    const recordActivity = () => {
+      const now = Date.now();
+      if (now - lastTouchWrite >= 1000) {
+        lastTouchWrite = now;
+        lastActivityAtRef.current = now;
+      }
+    };
+
+    const checkIdle = () => {
+      const mins = Number(lockSettings.timeoutMinutes);
+      if (mins > 0 && Date.now() - lastActivityAtRef.current >= mins * 60 * 1000) {
+        triggerScreenLock(`Locked after ${mins} minute${mins === 1 ? '' : 's'} of inactivity.`);
+      }
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.hidden) {
+        if (lockSettings.lockOnTabHide) {
+          triggerScreenLock('Locked automatically when switching apps or hiding tab.');
+        }
+      } else {
+        checkIdle();
+      }
+    };
+
+    const handleKeyDown = (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'l') {
+        e.preventDefault();
+        triggerScreenLock('Locked via keyboard shortcut (⌘⇧L).');
+        return;
+      }
+      recordActivity();
+    };
+
+    window.addEventListener('mousemove', recordActivity, { passive: true });
+    window.addEventListener('mousedown', recordActivity, { passive: true });
+    window.addEventListener('touchstart', recordActivity, { passive: true });
+    window.addEventListener('scroll', recordActivity, { passive: true });
+    window.addEventListener('keydown', handleKeyDown);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    const intervalId = setInterval(checkIdle, 15000);
+
+    return () => {
+      window.removeEventListener('mousemove', recordActivity);
+      window.removeEventListener('mousedown', recordActivity);
+      window.removeEventListener('touchstart', recordActivity);
+      window.removeEventListener('scroll', recordActivity);
+      window.removeEventListener('keydown', handleKeyDown);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      clearInterval(intervalId);
+    };
+  }, [isScreenLocked, lockSettings.timeoutMinutes, lockSettings.lockOnTabHide, triggerScreenLock]);
 
   const [todayStr] = useState(() => getLocalDateStr());
   const [loading, setLoading] = useState(true);
@@ -488,6 +599,17 @@ function SanctuaryShell({ session, aalInfo, signOut }) {
     chores.length === 0 &&
     hobbies.length === 0;
 
+  if (isScreenLocked) {
+    return (
+      <VaultLockScreen
+        user={session.user}
+        lockReason={lockReason}
+        onUnlock={handleUnlockScreen}
+        onFullSignOut={handleFullSignOut}
+      />
+    );
+  }
+
   return (
     <div className="min-h-screen bg-[#09090b] text-zinc-100">
       {/* Top Sticky Bar */}
@@ -532,6 +654,26 @@ function SanctuaryShell({ session, aalInfo, signOut }) {
             </button>
             <button
               type="button"
+              onClick={() => setBiometricModalOpen(true)}
+              className="relative inline-flex items-center gap-1.5 rounded-xl border border-zinc-800 bg-zinc-900/70 px-3 py-2 text-xs font-medium text-zinc-300 hover:bg-zinc-800"
+              title="Touch ID / Face ID & Auto-Lock"
+            >
+              <Fingerprint className={`h-3.5 w-3.5 ${hasBiometricEnrolled ? 'text-emerald-400' : ''}`} />
+              <span className="hidden sm:inline">Biometrics</span>
+              {hasBiometricEnrolled && (
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => triggerScreenLock('Locked manually.')}
+              className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-2 text-zinc-400 hover:text-emerald-400"
+              title="Lock screen (⌘⇧L)"
+            >
+              <Lock className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
               onClick={() => setSettingsOpen(true)}
               className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-800 bg-zinc-900/70 px-3 py-2 text-xs font-medium text-zinc-300 hover:bg-zinc-800"
             >
@@ -540,7 +682,7 @@ function SanctuaryShell({ session, aalInfo, signOut }) {
             </button>
             <button
               type="button"
-              onClick={signOut}
+              onClick={handleFullSignOut}
               className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-2 text-zinc-400 hover:text-rose-400"
               title="Sign out"
             >
@@ -684,6 +826,18 @@ function SanctuaryShell({ session, aalInfo, signOut }) {
           onClose={() => setSettingsOpen(false)}
           onSaveProfile={handleSaveProfile}
           onExportBackup={handleExportBackup}
+        />
+      )}
+
+      {biometricModalOpen && (
+        <BiometricLockModal
+          user={session.user}
+          aalInfo={aalInfo}
+          lockSettings={lockSettings}
+          onUpdateLockSettings={handleUpdateLockSettings}
+          onLockNow={triggerScreenLock}
+          onBiometricStatusChange={setHasBiometricEnrolled}
+          onClose={() => setBiometricModalOpen(false)}
         />
       )}
     </div>
