@@ -378,6 +378,225 @@ export default function TodayHub({
         </div>
       )}
 
+      {/* Start-of-Day Habit & Moment Log (Top Priority Morning Card) */}
+      <div className="rounded-2xl border border-amber-500/30 bg-zinc-950/90 p-4 sm:p-5 space-y-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm sm:text-base font-bold text-zinc-100 flex items-center gap-2">
+              <Smartphone className="h-4 w-4 text-amber-400" />
+              <span>Start-of-Day Habit Log</span>
+              <span className="text-xs font-mono font-normal text-zinc-500">
+                ({formatShortDate(todayStr)})
+              </span>
+            </h2>
+            <p className="text-[11px] text-zinc-400">
+              Log wake-up, phone-in-bed minutes, morning sunlight, or any drift right as your day begins.
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => quickPatch({ sunlight_done: !draft.sunlight_done })}
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition ${
+                draft.sunlight_done
+                  ? 'border-amber-500/40 bg-amber-500/15 text-amber-300'
+                  : 'border-zinc-800 bg-zinc-900 text-zinc-400 hover:text-zinc-200'
+              }`}
+            >
+              <Sun className="h-3.5 w-3.5" />
+              <span>{draft.sunlight_done ? 'Sunlight Done' : 'Morning Sunlight'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onOpenTab('mindfulness')}
+              className="text-[11px] font-medium text-emerald-400 hover:text-emerald-300 shrink-0"
+            >
+              Timeline →
+            </button>
+          </div>
+        </div>
+
+        {/* Wake-Up Time + Phone-in-Bed 1-Tap Controls */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl border border-zinc-800/70 bg-zinc-900/45 p-3">
+          <div className="flex items-center justify-between gap-3">
+            <label className="flex items-center gap-1.5 text-xs font-medium text-zinc-300 shrink-0">
+              <Clock className="h-3.5 w-3.5 text-sky-400" />
+              <span>Wake-Up Time</span>
+            </label>
+            <input
+              type="time"
+              value={draft.wake_time}
+              onChange={(e) => quickPatch({ wake_time: e.target.value })}
+              className="w-36 rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs tabular-nums text-zinc-100"
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5">
+              <Smartphone className="h-3.5 w-3.5 text-amber-400" />
+              <span className="text-xs font-medium text-zinc-300">Phone in Bed</span>
+              {draft.morning_phone_minutes !== '' &&
+                Number(draft.morning_phone_minutes) === 0 && (
+                  <span className="rounded-full border border-emerald-500/35 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
+                    Phone-free!
+                  </span>
+                )}
+            </div>
+            <div className="flex items-center gap-1.5">
+              <input
+                type="number"
+                min="0"
+                max="300"
+                value={draft.morning_phone_minutes}
+                onChange={(e) =>
+                  setDraft((d) => ({ ...d, morning_phone_minutes: e.target.value }))
+                }
+                onBlur={() => quickPatch({})}
+                placeholder="0"
+                className="w-14 rounded-xl border border-zinc-800 bg-zinc-900 px-2 py-1 text-xs tabular-nums text-zinc-100"
+              />
+              {[0, 10, 20, 30].map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => quickPatch({ morning_phone_minutes: String(m) })}
+                  className={`rounded-lg border px-2 py-1 text-[11px] font-medium transition ${
+                    draft.morning_phone_minutes !== '' &&
+                    Number(draft.morning_phone_minutes) === m
+                      ? m === 0
+                        ? 'border-emerald-500 bg-emerald-500/20 text-emerald-300'
+                        : 'border-amber-500 bg-amber-500/20 text-amber-300'
+                      : 'border-zinc-800 bg-zinc-900 text-zinc-400 hover:text-zinc-200'
+                  }`}
+                >
+                  {m}m
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {yesterdayReminderFix && (
+          <div className="rounded-xl border border-sky-500/25 bg-sky-500/10 px-3 py-2 text-[11px] text-sky-200">
+            <span className="font-semibold">Yesterday’s Tiny Fix Note: </span>
+            {yesterdayReminderFix}
+          </div>
+        )}
+
+        {/* Quick Habit / Drift Presets & Logger */}
+        <div className="flex flex-wrap gap-1.5">
+          {SLIP_PRESETS.map((preset) => (
+            <button
+              key={preset.label}
+              type="button"
+              onClick={() =>
+                setSlipDraft((prev) => ({
+                  ...prev,
+                  impulse_type: preset.impulse_type,
+                  halt_trigger: preset.halt_trigger,
+                  occurred_time: preset.occurred_time || prev.occurred_time,
+                  duration_minutes: preset.duration_minutes,
+                  description: preset.description,
+                }))
+              }
+              className="rounded-lg border border-zinc-800 bg-zinc-900/70 px-2.5 py-1 text-[11px] text-zinc-300 hover:border-amber-500/40 hover:text-amber-300 transition"
+            >
+              {preset.label}
+            </button>
+          ))}
+        </div>
+
+        <form onSubmit={handleQuickSlipSubmit} className="space-y-2">
+          <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+            <input
+              type="text"
+              required
+              value={slipDraft.description}
+              onChange={(e) =>
+                setSlipDraft((prev) => ({ ...prev, description: e.target.value }))
+              }
+              placeholder="e.g. Woke up at 8:30 and looked at phone for 20 mins"
+              className="sm:col-span-6 rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs text-zinc-100"
+            />
+            <input
+              type="time"
+              value={slipDraft.occurred_time}
+              onChange={(e) =>
+                setSlipDraft((prev) => ({ ...prev, occurred_time: e.target.value }))
+              }
+              className="sm:col-span-2 rounded-xl border border-zinc-800 bg-zinc-900 px-2.5 py-2 text-xs tabular-nums text-zinc-100"
+              title="Time"
+            />
+            <input
+              type="number"
+              min="0"
+              max="600"
+              value={slipDraft.duration_minutes}
+              onChange={(e) =>
+                setSlipDraft((prev) => ({ ...prev, duration_minutes: e.target.value }))
+              }
+              placeholder="Mins"
+              className="sm:col-span-2 rounded-xl border border-zinc-800 bg-zinc-900 px-2.5 py-2 text-xs tabular-nums text-zinc-100"
+            />
+            <button
+              type="submit"
+              disabled={savingSlip || !slipDraft.description.trim()}
+              className="sm:col-span-2 rounded-xl bg-amber-400 px-3 py-2 text-xs font-semibold text-zinc-950 hover:bg-amber-300 disabled:opacity-50"
+            >
+              {savingSlip ? 'Logging…' : 'Log Moment'}
+            </button>
+          </div>
+          <input
+            type="text"
+            value={slipDraft.tomorrow_fix}
+            onChange={(e) =>
+              setSlipDraft((prev) => ({ ...prev, tomorrow_fix: e.target.value }))
+            }
+            placeholder="Tiny fix for tomorrow (optional): e.g. Charge phone outside bedroom tonight"
+            className="w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs text-zinc-100"
+          />
+        </form>
+
+        {slipSavedMsg && (
+          <div className="flex items-center gap-1.5 text-xs text-emerald-400">
+            <CheckCircle2 className="h-3.5 w-3.5" />
+            <span>Logged! Awareness is half the habit win.</span>
+          </div>
+        )}
+
+        {todaySlips.length > 0 && (
+          <div className="pt-2 border-t border-zinc-800/80 grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {todaySlips.map((s) => (
+              <div
+                key={s.id}
+                className="rounded-xl border border-zinc-800/70 bg-zinc-900/40 px-3 py-2 text-[11px] space-y-0.5"
+              >
+                <div className="flex items-center justify-between gap-2 text-zinc-200 font-medium">
+                  <span className="truncate">{s.description}</span>
+                  {(s.occurred_time || s.duration_minutes !== null) && (
+                    <span className="font-mono text-[10px] text-amber-300 shrink-0">
+                      {[
+                        s.occurred_time,
+                        s.duration_minutes !== null && s.duration_minutes !== undefined
+                          ? `${s.duration_minutes}m`
+                          : '',
+                      ]
+                        .filter(Boolean)
+                        .join(' • ')}
+                    </span>
+                  )}
+                </div>
+                {s.tomorrow_fix && (
+                  <div className="text-[10px] text-emerald-300/90">
+                    Tomorrow fix: {s.tomorrow_fix}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
       {/* Never Miss Twice / Workout Queue Hero Banner */}
       <div
         className={`rounded-2xl border p-5 ${
@@ -571,24 +790,12 @@ export default function TodayHub({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="text-sm font-semibold text-zinc-100">
-                Morning Readiness & Body Check-In ({formatShortDate(todayStr)})
+                Body &amp; Readiness Check-In ({formatShortDate(todayStr)})
               </h3>
               <p className="text-xs text-zinc-400">
-                5-second pulse check to calibrate workout intensity & track your 7-day trend.
+                Calibrates workout intensity &amp; plots your 7-day rolling weight trend.
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => quickPatch({ sunlight_done: !draft.sunlight_done })}
-              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition ${
-                draft.sunlight_done
-                  ? 'border-amber-500/40 bg-amber-500/15 text-amber-300'
-                  : 'border-zinc-800 bg-zinc-900 text-zinc-400 hover:text-zinc-200'
-              }`}
-            >
-              <Sun className="h-3.5 w-3.5" />
-              <span>{draft.sunlight_done ? 'Morning Sunlight Done' : 'Log Morning Sunlight'}</span>
-            </button>
           </div>
 
           {/* Readiness Pill Selectors */}
@@ -632,66 +839,6 @@ export default function TodayHub({
             ))}
           </div>
 
-          {/* Morning Wake & Phone-in-Bed Check */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl border border-zinc-800/70 bg-zinc-900/45 p-3">
-            <div>
-              <label className="flex items-center gap-1.5 text-[11px] font-medium text-zinc-300 mb-1">
-                <Clock className="h-3.5 w-3.5 text-sky-400" />
-                <span>Wake-Up Time</span>
-              </label>
-              <input
-                type="time"
-                value={draft.wake_time}
-                onChange={(e) => setDraft((d) => ({ ...d, wake_time: e.target.value }))}
-                className="w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs tabular-nums text-zinc-100"
-              />
-            </div>
-            <div>
-              <div className="flex items-center justify-between mb-1">
-                <label className="flex items-center gap-1.5 text-[11px] font-medium text-zinc-300">
-                  <Smartphone className="h-3.5 w-3.5 text-amber-400" />
-                  <span>Phone in Bed (mins)</span>
-                </label>
-                {draft.morning_phone_minutes !== '' &&
-                  Number(draft.morning_phone_minutes) === 0 && (
-                    <span className="rounded-full border border-emerald-500/35 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
-                      Phone-free!
-                    </span>
-                  )}
-              </div>
-              <div className="flex items-center gap-1.5">
-                <input
-                  type="number"
-                  min="0"
-                  max="300"
-                  value={draft.morning_phone_minutes}
-                  onChange={(e) =>
-                    setDraft((d) => ({ ...d, morning_phone_minutes: e.target.value }))
-                  }
-                  placeholder="0"
-                  className="w-16 rounded-xl border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs tabular-nums text-zinc-100"
-                />
-                {[0, 10, 20, 30].map((m) => (
-                  <button
-                    key={m}
-                    type="button"
-                    onClick={() => quickPatch({ morning_phone_minutes: String(m) })}
-                    className={`rounded-lg border px-2 py-1 text-[11px] font-medium transition ${
-                      draft.morning_phone_minutes !== '' &&
-                      Number(draft.morning_phone_minutes) === m
-                        ? m === 0
-                          ? 'border-emerald-500 bg-emerald-500/20 text-emerald-300'
-                          : 'border-amber-500 bg-amber-500/20 text-amber-300'
-                        : 'border-zinc-800 bg-zinc-900 text-zinc-400 hover:text-zinc-200'
-                    }`}
-                  >
-                    {m}m
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-
           {/* Numeric Inputs */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div>
@@ -708,7 +855,14 @@ export default function TodayHub({
               />
             </div>
             <div>
-              <label className="block text-[11px] text-zinc-400 mb-1">Scale Weight (lbs)</label>
+              <div className="flex items-center justify-between mb-1">
+                <label className="text-[11px] text-zinc-400">Weight (lbs)</label>
+                {profile.goal_weight_lbs && (
+                  <span className="text-[10px] text-emerald-400">
+                    Goal {profile.goal_weight_lbs}
+                  </span>
+                )}
+              </div>
               <input
                 type="number"
                 step="0.1"
@@ -879,157 +1033,6 @@ export default function TodayHub({
                 </button>
               </div>
             </div>
-          </div>
-
-          {/* Quick Habit & Drift Log Card */}
-          <div className="rounded-2xl border border-zinc-800/80 bg-zinc-950/80 p-5 space-y-3.5">
-            <div className="flex items-center justify-between gap-2">
-              <div>
-                <h3 className="text-sm font-semibold text-zinc-100 flex items-center gap-2">
-                  <Smartphone className="h-4 w-4 text-amber-400" />
-                  <span>Quick Habit &amp; Drift Log</span>
-                </h3>
-                <p className="text-[11px] text-zinc-400">
-                  Capture morning phone scroll, drift, or slips honestly—zero guilt.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => onOpenTab('mindfulness')}
-                className="text-[11px] font-medium text-emerald-400 hover:text-emerald-300 shrink-0"
-              >
-                Full Timeline →
-              </button>
-            </div>
-
-            {yesterdayReminderFix && (
-              <div className="rounded-xl border border-sky-500/25 bg-sky-500/10 px-3 py-2 text-[11px] text-sky-200">
-                <span className="font-semibold">Yesterday’s Tiny Fix Note: </span>
-                {yesterdayReminderFix}
-              </div>
-            )}
-
-            <div className="flex flex-wrap gap-1.5">
-              {SLIP_PRESETS.map((preset) => (
-                <button
-                  key={preset.label}
-                  type="button"
-                  onClick={() =>
-                    setSlipDraft((prev) => ({
-                      ...prev,
-                      impulse_type: preset.impulse_type,
-                      halt_trigger: preset.halt_trigger,
-                      occurred_time: preset.occurred_time || prev.occurred_time,
-                      duration_minutes: preset.duration_minutes,
-                      description: preset.description,
-                    }))
-                  }
-                  className="rounded-lg border border-zinc-800 bg-zinc-900/70 px-2.5 py-1 text-[11px] text-zinc-300 hover:border-amber-500/40 hover:text-amber-300 transition"
-                >
-                  {preset.label}
-                </button>
-              ))}
-            </div>
-
-            <form onSubmit={handleQuickSlipSubmit} className="space-y-2.5">
-              <input
-                type="text"
-                required
-                value={slipDraft.description}
-                onChange={(e) =>
-                  setSlipDraft((prev) => ({ ...prev, description: e.target.value }))
-                }
-                placeholder="e.g. Woke up at 8:30 and looked at phone for 20 mins"
-                className="w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs text-zinc-100"
-              />
-
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                <div>
-                  <label className="block text-[10px] text-zinc-500 mb-1">Time</label>
-                  <input
-                    type="time"
-                    value={slipDraft.occurred_time}
-                    onChange={(e) =>
-                      setSlipDraft((prev) => ({ ...prev, occurred_time: e.target.value }))
-                    }
-                    className="w-full rounded-xl border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs tabular-nums text-zinc-100"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[10px] text-zinc-500 mb-1">Duration (mins)</label>
-                  <input
-                    type="number"
-                    min="0"
-                    max="600"
-                    value={slipDraft.duration_minutes}
-                    onChange={(e) =>
-                      setSlipDraft((prev) => ({ ...prev, duration_minutes: e.target.value }))
-                    }
-                    placeholder="20"
-                    className="w-full rounded-xl border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs tabular-nums text-zinc-100"
-                  />
-                </div>
-                <div className="col-span-2 sm:col-span-1 flex items-end">
-                  <button
-                    type="submit"
-                    disabled={savingSlip || !slipDraft.description.trim()}
-                    className="w-full rounded-xl bg-amber-400 px-3 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-amber-300 disabled:opacity-50"
-                  >
-                    {savingSlip ? 'Logging…' : 'Log Moment'}
-                  </button>
-                </div>
-              </div>
-
-              <input
-                type="text"
-                value={slipDraft.tomorrow_fix}
-                onChange={(e) =>
-                  setSlipDraft((prev) => ({ ...prev, tomorrow_fix: e.target.value }))
-                }
-                placeholder="Tiny fix for tomorrow (optional): e.g. Charge phone outside bedroom tonight"
-                className="w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs text-zinc-100"
-              />
-            </form>
-
-            {slipSavedMsg && (
-              <div className="flex items-center gap-1.5 text-xs text-emerald-400">
-                <CheckCircle2 className="h-3.5 w-3.5" />
-                <span>Logged! Awareness is half the habit win.</span>
-              </div>
-            )}
-
-            {todaySlips.length > 0 && (
-              <div className="pt-2 border-t border-zinc-800/80 space-y-1.5">
-                <div className="text-[11px] font-medium text-zinc-400">Logged Today</div>
-                {todaySlips.map((s) => (
-                  <div
-                    key={s.id}
-                    className="rounded-xl border border-zinc-800/70 bg-zinc-900/40 px-3 py-2 text-[11px] space-y-0.5"
-                  >
-                    <div className="flex items-center justify-between gap-2 text-zinc-200 font-medium">
-                      <span className="truncate">{s.description}</span>
-                      {(s.occurred_time || s.duration_minutes !== null) && (
-                        <span className="font-mono text-[10px] text-amber-300 shrink-0">
-                          {[
-                            s.occurred_time,
-                            s.duration_minutes !== null && s.duration_minutes !== undefined
-                              ? `${s.duration_minutes}m`
-                              : '',
-                          ]
-                            .filter(Boolean)
-                            .join(' • ')}
-                        </span>
-                      )}
-                    </div>
-                    {s.tomorrow_fix && (
-                      <div className="text-[10px] text-emerald-300/90">
-                        Tomorrow fix: {s.tomorrow_fix}
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
           </div>
         </div>
       </div>

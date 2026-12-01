@@ -52,6 +52,10 @@ import {
 
 const DEFAULT_PROFILE = {
   display_name: 'Monk',
+  height_inches: null,
+  starting_weight_lbs: null,
+  goal_weight_lbs: null,
+  age: null,
   protein_target_g: 150,
   calories_target: 2200,
   fiber_target_g: 30,
@@ -63,6 +67,62 @@ const DEFAULT_PROFILE = {
   dietary_notes: '',
   north_star: 'Strong body, calm mind, nutrient-rich meals, joyful days.',
 };
+
+function parseHealthSyncUrl(rawUrl) {
+  if (!rawUrl) return null;
+  try {
+    const parsed = new URL(rawUrl, window.location.origin);
+    const isHealthScheme =
+      parsed.protocol === 'livelikeamonk:' &&
+      (parsed.hostname === 'health-sync' || parsed.pathname.includes('health-sync'));
+    const p = parsed.searchParams;
+    const rawWeight = p.get('weight') ?? p.get('sync_weight');
+    const rawSteps = p.get('steps') ?? p.get('sync_steps');
+    const rawSleep = p.get('sleep') ?? p.get('sync_sleep');
+    const rawWaist = p.get('waist') ?? p.get('sync_waist');
+
+    if (!isHealthScheme && rawWeight === null && rawSteps === null && rawSleep === null && rawWaist === null) {
+      return null;
+    }
+
+    const patch = {};
+    const summaryParts = [];
+
+    if (rawWeight !== null && rawWeight !== '') {
+      const w = Number(rawWeight);
+      if (Number.isFinite(w) && w > 40 && w < 600) {
+        patch.bodyweight_lbs = Math.round(w * 10) / 10;
+        summaryParts.push(`${patch.bodyweight_lbs} lbs`);
+      }
+    }
+    if (rawSteps !== null && rawSteps !== '') {
+      const st = Math.round(Number(rawSteps));
+      if (Number.isFinite(st) && st >= 0 && st <= 100000) {
+        patch.steps = st;
+        summaryParts.push(`${st.toLocaleString()} steps`);
+      }
+    }
+    if (rawSleep !== null && rawSleep !== '') {
+      const sl = Number(rawSleep);
+      if (Number.isFinite(sl) && sl >= 0 && sl <= 24) {
+        patch.sleep_hours = Math.round(sl * 10) / 10;
+        summaryParts.push(`${patch.sleep_hours}h sleep`);
+      }
+    }
+    if (rawWaist !== null && rawWaist !== '') {
+      const wa = Number(rawWaist);
+      if (Number.isFinite(wa) && wa > 15 && wa < 80) {
+        patch.waist_inches = Math.round(wa * 10) / 10;
+        summaryParts.push(`${patch.waist_inches}" waist`);
+      }
+    }
+
+    if (Object.keys(patch).length === 0) return null;
+    return { patch, summary: summaryParts.join(' • ') };
+  } catch {
+    return null;
+  }
+}
 
 const TABS = [
   { id: 'today', label: 'Today Hub', icon: LayoutDashboard },
@@ -210,6 +270,8 @@ function SanctuaryShell({ session, aalInfo, signOut }) {
   const [loading, setLoading] = useState(true);
   const [seedingStarter, setSeedingStarter] = useState(false);
   const [errorBanner, setErrorBanner] = useState('');
+  const [healthSyncNotice, setHealthSyncNotice] = useState('');
+  const [pendingHealthSync, setPendingHealthSync] = useState(null);
 
   // Vault State
   const [profile, setProfile] = useState(DEFAULT_PROFILE);
@@ -393,6 +455,55 @@ function SanctuaryShell({ session, aalInfo, signOut }) {
       });
     }
   };
+
+  // Capture Apple Health Shortcut deep-links (livelikeamonk://health-sync?...) or web query params
+  useEffect(() => {
+    const webParsed = parseHealthSyncUrl(window.location.href);
+    if (webParsed) {
+      setPendingHealthSync(webParsed);
+      const cleanUrl = `${window.location.pathname}${window.location.hash || ''}`;
+      window.history.replaceState({}, document.title, cleanUrl);
+    }
+
+    if (!isNativeApp()) return undefined;
+
+    CapApp.getLaunchUrl()
+      .then((res) => {
+        if (res?.url) {
+          const parsed = parseHealthSyncUrl(res.url);
+          if (parsed) setPendingHealthSync(parsed);
+        }
+      })
+      .catch(() => {});
+
+    let urlHandle = null;
+    CapApp.addListener('appUrlOpen', ({ url }) => {
+      const parsed = parseHealthSyncUrl(url);
+      if (parsed) setPendingHealthSync(parsed);
+    })
+      .then((handle) => {
+        urlHandle = handle;
+      })
+      .catch(() => {});
+
+    return () => {
+      if (urlHandle && typeof urlHandle.remove === 'function') {
+        urlHandle.remove();
+      }
+    };
+  }, []);
+
+  // Apply queued Apple Health sync safely once initial checkins have loaded
+  useEffect(() => {
+    if (loading || !pendingHealthSync) return;
+    const { patch, summary } = pendingHealthSync;
+    setPendingHealthSync(null);
+    handleSaveCheckin({ log_date: todayStr, ...patch }).then(() => {
+      setHealthSyncNotice(`Synced from Apple Health: ${summary}`);
+      setTimeout(() => setHealthSyncNotice(''), 6000);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading, pendingHealthSync, todayStr]);
 
   const handleSaveWorkoutLog = async (payload) => {
     const { data, error } = await supabase
@@ -752,6 +863,11 @@ function SanctuaryShell({ session, aalInfo, signOut }) {
 
       {/* Main Content */}
       <main className="mx-auto max-w-7xl px-4 sm:px-6 pt-6 pb-24 md:pb-8">
+        {healthSyncNotice && (
+          <div className="mb-4 rounded-xl border border-emerald-500/35 bg-emerald-500/15 p-3 text-xs text-emerald-200">
+            ✨ {healthSyncNotice}
+          </div>
+        )}
         {errorBanner && (
           <div className="mb-4 rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-200">
             {errorBanner}

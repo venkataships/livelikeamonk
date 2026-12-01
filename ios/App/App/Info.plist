@@ -70,5 +70,16 @@
 	<string>LiveLikeAMonk uses Face ID to privately unlock your fitness, nutrition, and journal sanctuary.</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.venkataships.livelikeamonk</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>livelikeamonk</string>
+			</array>
+		</dict>
+	</array>
 </dict>
 </plist>
