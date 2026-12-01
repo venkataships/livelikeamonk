@@ -63,6 +63,7 @@ const DEFAULT_PROFILE = {
   water_target_oz: 96,
   steps_target: 8500,
   weekly_workout_target: 4,
+  screen_time_target_minutes: 120,
   split_rotation: ['push', 'pull', 'legs', 'core'],
   dietary_notes: '',
   north_star: 'Strong body, calm mind, nutrient-rich meals, joyful days.',
@@ -80,8 +81,18 @@ function parseHealthSyncUrl(rawUrl) {
     const rawSteps = p.get('steps') ?? p.get('sync_steps');
     const rawSleep = p.get('sleep') ?? p.get('sync_sleep');
     const rawWaist = p.get('waist') ?? p.get('sync_waist');
+    const rawScreen = p.get('screen_time') ?? p.get('screentime') ?? p.get('sync_screen_time');
+    const rawPickups = p.get('pickups') ?? p.get('sync_pickups');
 
-    if (!isHealthScheme && rawWeight === null && rawSteps === null && rawSleep === null && rawWaist === null) {
+    if (
+      !isHealthScheme &&
+      rawWeight === null &&
+      rawSteps === null &&
+      rawSleep === null &&
+      rawWaist === null &&
+      rawScreen === null &&
+      rawPickups === null
+    ) {
       return null;
     }
 
@@ -114,6 +125,22 @@ function parseHealthSyncUrl(rawUrl) {
       if (Number.isFinite(wa) && wa > 15 && wa < 80) {
         patch.waist_inches = Math.round(wa * 10) / 10;
         summaryParts.push(`${patch.waist_inches}" waist`);
+      }
+    }
+    if (rawScreen !== null && rawScreen !== '') {
+      const sc = Math.round(Number(rawScreen));
+      if (Number.isFinite(sc) && sc >= 0 && sc <= 1440) {
+        patch.screen_time_minutes = sc;
+        const hrs = Math.floor(sc / 60);
+        const mins = sc % 60;
+        summaryParts.push(`${hrs > 0 ? `${hrs}h ` : ''}${mins}m screen time`);
+      }
+    }
+    if (rawPickups !== null && rawPickups !== '') {
+      const pk = Math.round(Number(rawPickups));
+      if (Number.isFinite(pk) && pk >= 0 && pk <= 1000) {
+        patch.phone_pickups = pk;
+        summaryParts.push(`${pk} pickups`);
       }
     }
 

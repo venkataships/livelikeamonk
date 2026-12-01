@@ -26,6 +26,7 @@ export default function ProfileSettingsModal({
     water_target_oz: profile.water_target_oz || 96,
     steps_target: profile.steps_target || 8500,
     weekly_workout_target: profile.weekly_workout_target || 4,
+    screen_time_target_minutes: profile.screen_time_target_minutes || 120,
     dietary_notes: profile.dietary_notes || '',
     north_star:
       profile.north_star || 'Strong body, calm mind, nutrient-rich meals, joyful days.',
@@ -47,7 +48,8 @@ export default function ProfileSettingsModal({
     }
   };
 
-  const shortcutTemplate = 'livelikeamonk://health-sync?weight=178.4&steps=6500&sleep=7.5';
+  const shortcutTemplate =
+    'livelikeamonk://health-sync?weight=178.4&steps=6500&sleep=7.5&screen_time=120';
 
   const handleCopyShortcut = async () => {
     try {
@@ -86,6 +88,10 @@ export default function ProfileSettingsModal({
         water_target_oz: Number(form.water_target_oz || 96),
         steps_target: Number(form.steps_target || 8500),
         weekly_workout_target: Number(form.weekly_workout_target || 4),
+        screen_time_target_minutes: Math.min(
+          720,
+          Math.max(15, Number(form.screen_time_target_minutes || 120))
+        ),
         dietary_notes: form.dietary_notes.trim(),
         north_star: form.north_star.trim(),
       });
@@ -232,6 +238,20 @@ export default function ProfileSettingsModal({
                 max="7"
                 value={form.weekly_workout_target}
                 onChange={(e) => setForm({ ...form, weekly_workout_target: e.target.value })}
+                className="w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-zinc-100"
+              />
+            </div>
+            <div>
+              <label className="block text-zinc-400 mb-1">Screen Time Goal (mins)</label>
+              <input
+                type="number"
+                min="15"
+                max="720"
+                step="15"
+                value={form.screen_time_target_minutes}
+                onChange={(e) =>
+                  setForm({ ...form, screen_time_target_minutes: e.target.value })
+                }
                 className="w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-zinc-100"
               />
             </div>

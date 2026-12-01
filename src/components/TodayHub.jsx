@@ -21,6 +21,9 @@ import {
   ChevronUp,
   Plus,
   Heart,
+  Pencil,
+  Copy,
+  Check,
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -48,14 +51,6 @@ const RATING_PILLS = [1, 2, 3, 4, 5];
 
 const SLIP_PRESETS = [
   {
-    label: 'Morning phone (20m)',
-    impulse_type: 'morning_phone',
-    occurred_time: '08:30',
-    duration_minutes: '20',
-    halt_trigger: 'autopilot',
-    description: 'Woke up and scrolled phone in bed',
-  },
-  {
     label: 'Scroll loop (15m)',
     impulse_type: 'doomscrolling',
     occurred_time: '',
@@ -79,7 +74,25 @@ const SLIP_PRESETS = [
     halt_trigger: 'hungry',
     description: 'Mindless snacking out of habit or stress',
   },
+  {
+    label: 'Skipped break',
+    impulse_type: 'procrastination',
+    occurred_time: '',
+    duration_minutes: '15',
+    halt_trigger: 'stressed',
+    description: 'Kept pushing through stress without pausing',
+  },
 ];
+
+function formatDurationHM(totalMins) {
+  if (totalMins === null || totalMins === undefined || totalMins === '') return '';
+  const m = Math.max(0, Math.round(Number(totalMins) || 0));
+  const hrs = Math.floor(m / 60);
+  const mins = m % 60;
+  if (hrs === 0) return `${mins}m`;
+  if (mins === 0) return `${hrs}h`;
+  return `${hrs}h ${mins}m`;
+}
 
 function getTimeGreeting() {
   const hr = new Date().getHours();
@@ -115,6 +128,8 @@ export default function TodayHub({
     sleep_hours: '',
     wake_time: '',
     morning_phone_minutes: '',
+    screen_time_minutes: '',
+    phone_pickups: '',
     gratitude_note: '',
     sleep_quality: 4,
     energy_level: 4,
@@ -129,6 +144,15 @@ export default function TodayHub({
   });
   const [saving, setSaving] = useState(false);
   const [gratitudeSaved, setGratitudeSaved] = useState(false);
+  const [editingPhoneInBed, setEditingPhoneInBed] = useState(false);
+
+  // Overall Daily Phone Screen Time section state
+  const [screenTimeOpen, setScreenTimeOpen] = useState(false);
+  const [editingScreenTime, setEditingScreenTime] = useState(false);
+  const [screenHoursInput, setScreenHoursInput] = useState('');
+  const [screenMinsInput, setScreenMinsInput] = useState('');
+  const [pickupsInput, setPickupsInput] = useState('');
+  const [copiedScreenShortcut, setCopiedScreenShortcut] = useState(false);
 
   // Calm Progressive Disclosure states (clean by default!)
   const [slipComposerOpen, setSlipComposerOpen] = useState(false);
@@ -137,7 +161,7 @@ export default function TodayHub({
 
   // Quick Habit & Drift Log state
   const [slipDraft, setSlipDraft] = useState({
-    impulse_type: 'morning_phone',
+    impulse_type: 'doomscrolling',
     halt_trigger: 'autopilot',
     description: '',
     occurred_time: '',
@@ -149,6 +173,16 @@ export default function TodayHub({
 
   useEffect(() => {
     if (todayCheckin) {
+      const st =
+        todayCheckin.screen_time_minutes === null ||
+        todayCheckin.screen_time_minutes === undefined
+          ? ''
+          : Number(todayCheckin.screen_time_minutes);
+      const pk =
+        todayCheckin.phone_pickups === null || todayCheckin.phone_pickups === undefined
+          ? ''
+          : String(todayCheckin.phone_pickups);
+
       setDraft({
         sleep_hours: todayCheckin.sleep_hours ?? '',
         wake_time: todayCheckin.wake_time || '',
@@ -157,6 +191,8 @@ export default function TodayHub({
           todayCheckin.morning_phone_minutes === undefined
             ? ''
             : String(todayCheckin.morning_phone_minutes),
+        screen_time_minutes: st === '' ? '' : String(st),
+        phone_pickups: pk,
         gratitude_note: todayCheckin.gratitude_note || '',
         sleep_quality: todayCheckin.sleep_quality ?? 4,
         energy_level: todayCheckin.energy_level ?? 4,
@@ -169,11 +205,21 @@ export default function TodayHub({
         sunlight_done: Boolean(todayCheckin.sunlight_done),
         win_of_day: todayCheckin.win_of_day || '',
       });
+      if (st !== '') {
+        setScreenHoursInput(String(Math.floor(st / 60)));
+        setScreenMinsInput(String(st % 60));
+      } else {
+        setScreenHoursInput('');
+        setScreenMinsInput('');
+      }
+      setPickupsInput(pk);
     } else {
       setDraft({
         sleep_hours: '',
         wake_time: '',
         morning_phone_minutes: '',
+        screen_time_minutes: '',
+        phone_pickups: '',
         gratitude_note: '',
         sleep_quality: 4,
         energy_level: 4,
@@ -186,6 +232,9 @@ export default function TodayHub({
         sunlight_done: false,
         win_of_day: '',
       });
+      setScreenHoursInput('');
+      setScreenMinsInput('');
+      setPickupsInput('');
     }
   }, [todayCheckin]);
 
@@ -293,6 +342,14 @@ export default function TodayHub({
           next.morning_phone_minutes === '' || next.morning_phone_minutes === null
             ? null
             : Math.max(0, Number(next.morning_phone_minutes)),
+        screen_time_minutes:
+          next.screen_time_minutes === '' || next.screen_time_minutes === null
+            ? null
+            : Math.min(1440, Math.max(0, Math.round(Number(next.screen_time_minutes)))),
+        phone_pickups:
+          next.phone_pickups === '' || next.phone_pickups === null
+            ? null
+            : Math.min(1000, Math.max(0, Math.round(Number(next.phone_pickups)))),
         gratitude_note: next.gratitude_note || '',
         sleep_quality: Number(next.sleep_quality || 4),
         energy_level: Number(next.energy_level || 4),
@@ -400,6 +457,76 @@ export default function TodayHub({
     return bits.length > 0 ? bits.join(' · ') : 'Tap to log sleep, weight & energy';
   }, [draft.sleep_hours, draft.bodyweight_lbs, todayCheckin]);
 
+  const screenTimeGoal = profile.screen_time_target_minutes || 120;
+  const loggedScreenMinutes =
+    draft.screen_time_minutes !== '' && draft.screen_time_minutes !== null
+      ? Number(draft.screen_time_minutes)
+      : null;
+
+  const screenTimeAvg7d = useMemo(() => {
+    const weekStart = shiftDateStr(todayStr, -6);
+    const valid = checkins.filter(
+      (c) =>
+        c.log_date >= weekStart &&
+        c.screen_time_minutes !== null &&
+        c.screen_time_minutes !== undefined
+    );
+    if (valid.length === 0) return null;
+    return Math.round(
+      valid.reduce((s, c) => s + Number(c.screen_time_minutes || 0), 0) / valid.length
+    );
+  }, [checkins, todayStr]);
+
+  const screenTimeSummary = useMemo(() => {
+    const parts = [];
+    if (loggedScreenMinutes !== null) {
+      parts.push(`${formatDurationHM(loggedScreenMinutes)} / ${formatDurationHM(screenTimeGoal)} goal`);
+      if (draft.phone_pickups !== '' && draft.phone_pickups !== null) {
+        parts.push(`${draft.phone_pickups} pickups`);
+      }
+    } else {
+      parts.push('Tap to log overall iPhone Screen Time');
+    }
+    if (screenTimeAvg7d !== null) {
+      parts.push(`7d avg ${formatDurationHM(screenTimeAvg7d)}`);
+    }
+    return parts.join(' · ');
+  }, [loggedScreenMinutes, screenTimeGoal, draft.phone_pickups, screenTimeAvg7d]);
+
+  const screenTimeShortcutUrl = 'livelikeamonk://health-sync?screen_time=120&pickups=35';
+
+  const handleSaveScreenTime = async (e) => {
+    e.preventDefault();
+    const hrs = Math.max(0, Number(screenHoursInput) || 0);
+    const mins = Math.max(0, Number(screenMinsInput) || 0);
+    const total = Math.min(1440, Math.round(hrs * 60 + mins));
+    const pk = pickupsInput === '' ? '' : String(Math.min(1000, Math.max(0, Math.round(Number(pickupsInput) || 0))));
+    await quickPatch({
+      screen_time_minutes: String(total),
+      phone_pickups: pk,
+    });
+    setEditingScreenTime(false);
+  };
+
+  const handleQuickScreenPreset = async (totalMins) => {
+    setScreenHoursInput(String(Math.floor(totalMins / 60)));
+    setScreenMinsInput(String(totalMins % 60));
+    await quickPatch({ screen_time_minutes: String(totalMins) });
+    setEditingScreenTime(false);
+  };
+
+  const handleCopyScreenShortcut = async () => {
+    try {
+      await navigator.clipboard.writeText(screenTimeShortcutUrl);
+      setCopiedScreenShortcut(true);
+      setTimeout(() => setCopiedScreenShortcut(false), 2500);
+    } catch {
+      // Ignore clipboard permission errors
+    }
+  };
+
+  const phoneInBedLogged = draft.morning_phone_minutes !== '' && !editingPhoneInBed;
+
   return (
     <div className="w-full max-w-4xl mx-auto space-y-4">
       {/* Slim Starter Blueprint Strip (when DB is completely fresh) */}
@@ -465,29 +592,63 @@ export default function TodayHub({
               <Smartphone className="h-3.5 w-3.5 text-amber-400" />
               <span>Phone in bed</span>
             </span>
-            <div className="flex items-center gap-1">
-              {[0, 10, 20, 30].map((m) => {
-                const selected =
-                  draft.morning_phone_minutes !== '' &&
-                  Number(draft.morning_phone_minutes) === m;
-                return (
-                  <button
-                    key={m}
-                    type="button"
-                    onClick={() => quickPatch({ morning_phone_minutes: String(m) })}
-                    className={`rounded-lg px-2 py-1 text-[11px] font-medium transition ${
-                      selected
-                        ? m === 0
-                          ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-500/40'
-                          : 'bg-amber-500/20 text-amber-300 ring-1 ring-amber-500/40'
-                        : 'text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200'
-                    }`}
-                  >
-                    {m === 30 ? '30m+' : `${m}m`}
-                  </button>
-                );
-              })}
-            </div>
+
+            {phoneInBedLogged ? (
+              <div className="flex items-center gap-2">
+                <span
+                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
+                    Number(draft.morning_phone_minutes) === 0
+                      ? 'bg-emerald-500/15 text-emerald-300'
+                      : 'bg-amber-500/15 text-amber-300'
+                  }`}
+                >
+                  <CheckCircle2 className="h-3 w-3" />
+                  <span>
+                    {Number(draft.morning_phone_minutes) === 0
+                      ? '0m (Phone-free)'
+                      : Number(draft.morning_phone_minutes) >= 30
+                      ? '30m+ logged'
+                      : `${draft.morning_phone_minutes}m logged`}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setEditingPhoneInBed(true)}
+                  className="inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 transition"
+                >
+                  <Pencil className="h-2.5 w-2.5" />
+                  <span>Edit</span>
+                </button>
+              </div>
+            ) : (
+              <div className="flex items-center gap-1">
+                {[0, 10, 20, 30].map((m) => {
+                  const selected =
+                    draft.morning_phone_minutes !== '' &&
+                    Number(draft.morning_phone_minutes) === m;
+                  return (
+                    <button
+                      key={m}
+                      type="button"
+                      disabled={saving}
+                      onClick={async () => {
+                        await quickPatch({ morning_phone_minutes: String(m) });
+                        setEditingPhoneInBed(false);
+                      }}
+                      className={`rounded-lg px-2 py-1 text-[11px] font-medium transition ${
+                        selected
+                          ? m === 0
+                            ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-500/40'
+                            : 'bg-amber-500/20 text-amber-300 ring-1 ring-amber-500/40'
+                          : 'text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200'
+                      }`}
+                    >
+                      {m === 30 ? '30m+' : `${m}m`}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </div>
 
@@ -804,7 +965,181 @@ export default function TodayHub({
       {/* LAYER 3: CLEAN COLLAPSIBLE ACCORDIONS (Zero Visual Clutter)       */}
       {/* ================================================================= */}
 
-      {/* Accordion 1: Body & Readiness Check-In */}
+      {/* Accordion 1: Overall Phone Usage / Daily Screen Time */}
+      <section className="rounded-2xl border border-zinc-800/60 bg-zinc-950/75 overflow-hidden">
+        <button
+          type="button"
+          onClick={() => setScreenTimeOpen((v) => !v)}
+          className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-zinc-900/40 transition"
+        >
+          <div className="flex-1 min-w-0">
+            <div className="text-xs font-semibold text-zinc-200 flex items-center gap-1.5">
+              <Smartphone className="h-3.5 w-3.5 text-sky-400 shrink-0" />
+              <span>Overall Phone Usage (Screen Time)</span>
+            </div>
+            <div className="text-[11px] text-zinc-500 truncate mt-0.5">{screenTimeSummary}</div>
+          </div>
+          {screenTimeOpen ? (
+            <ChevronUp className="h-4 w-4 text-zinc-400 shrink-0" />
+          ) : (
+            <ChevronDown className="h-4 w-4 text-zinc-400 shrink-0" />
+          )}
+        </button>
+
+        {screenTimeOpen && (
+          <div className="px-4 pb-4 pt-3 space-y-3.5 border-t border-zinc-800/60">
+            {loggedScreenMinutes !== null && !editingScreenTime ? (
+              <div className="space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-zinc-900/45 px-3.5 py-3">
+                  <div className="space-y-0.5">
+                    <div className="text-xs text-zinc-400">Logged for today</div>
+                    <div className="text-lg font-semibold tabular-nums text-zinc-100 flex items-baseline gap-2">
+                      <span>{formatDurationHM(loggedScreenMinutes)}</span>
+                      <span
+                        className={`text-[11px] font-medium ${
+                          loggedScreenMinutes <= screenTimeGoal
+                            ? 'text-emerald-400'
+                            : 'text-amber-400'
+                        }`}
+                      >
+                        {loggedScreenMinutes <= screenTimeGoal
+                          ? `✓ Under ${formatDurationHM(screenTimeGoal)} goal`
+                          : `+${formatDurationHM(loggedScreenMinutes - screenTimeGoal)} over goal`}
+                      </span>
+                    </div>
+                    {draft.phone_pickups !== '' && draft.phone_pickups !== null && (
+                      <div className="text-[11px] text-zinc-500">
+                        {draft.phone_pickups} phone pickups today
+                      </div>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setEditingScreenTime(true)}
+                    className="inline-flex items-center gap-1 rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-300 hover:bg-zinc-800"
+                  >
+                    <Pencil className="h-3 w-3" />
+                    <span>Edit</span>
+                  </button>
+                </div>
+
+                <div className="h-1.5 w-full rounded-full bg-zinc-800/80 overflow-hidden">
+                  <div
+                    className={`h-full rounded-full transition-all ${
+                      loggedScreenMinutes <= screenTimeGoal ? 'bg-emerald-500' : 'bg-amber-400'
+                    }`}
+                    style={{
+                      width: `${Math.min(100, Math.round((loggedScreenMinutes / screenTimeGoal) * 100))}%`,
+                    }}
+                  />
+                </div>
+              </div>
+            ) : (
+              <form onSubmit={handleSaveScreenTime} className="space-y-3">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-[11px] text-zinc-500 mr-1">Quick total:</span>
+                  {[60, 120, 180, 240].map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      disabled={saving}
+                      onClick={() => handleQuickScreenPreset(m)}
+                      className="rounded-lg border border-zinc-800 bg-zinc-900/60 px-2.5 py-1 text-[11px] font-medium text-zinc-300 hover:border-sky-500/40 hover:text-sky-300"
+                    >
+                      {m / 60}h
+                    </button>
+                  ))}
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  <div>
+                    <label className="block text-[11px] text-zinc-400 mb-1">Hours</label>
+                    <input
+                      type="number"
+                      min="0"
+                      max="24"
+                      value={screenHoursInput}
+                      onChange={(e) => setScreenHoursInput(e.target.value)}
+                      placeholder="2"
+                      className="w-full min-w-0 rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs tabular-nums text-zinc-100"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] text-zinc-400 mb-1">Minutes</label>
+                    <input
+                      type="number"
+                      min="0"
+                      max="59"
+                      value={screenMinsInput}
+                      onChange={(e) => setScreenMinsInput(e.target.value)}
+                      placeholder="15"
+                      className="w-full min-w-0 rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs tabular-nums text-zinc-100"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] text-zinc-400 mb-1">Pickups (opt.)</label>
+                    <input
+                      type="number"
+                      min="0"
+                      max="1000"
+                      value={pickupsInput}
+                      onChange={(e) => setPickupsInput(e.target.value)}
+                      placeholder="35"
+                      className="w-full min-w-0 rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs tabular-nums text-zinc-100"
+                    />
+                  </div>
+                  <div className="flex items-end gap-1.5">
+                    <button
+                      type="submit"
+                      disabled={saving || (screenHoursInput === '' && screenMinsInput === '')}
+                      className="flex-1 rounded-xl bg-emerald-500 px-3 py-2 text-xs font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-50"
+                    >
+                      {saving ? 'Saving…' : 'Save'}
+                    </button>
+                    {loggedScreenMinutes !== null && (
+                      <button
+                        type="button"
+                        onClick={() => setEditingScreenTime(false)}
+                        className="rounded-xl border border-zinc-800 px-2.5 py-2 text-xs text-zinc-400"
+                      >
+                        Cancel
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </form>
+            )}
+
+            {/* Honest iPhone Screen Time Sync Info + 1-Tap Shortcut Helper */}
+            <div className="rounded-xl border border-zinc-800/60 bg-zinc-900/40 px-3 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-zinc-400">
+              <p className="leading-snug flex-1 min-w-0">
+                iOS keeps Screen Time private from third-party apps &amp; Apple Health. Check{' '}
+                <strong className="text-zinc-200">Settings → Screen Time</strong> at night, or log
+                via an iPhone Shortcut URL:
+              </p>
+              <button
+                type="button"
+                onClick={handleCopyScreenShortcut}
+                className="shrink-0 inline-flex items-center gap-1 rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1 text-[11px] font-medium text-zinc-300 hover:bg-zinc-800"
+              >
+                {copiedScreenShortcut ? (
+                  <>
+                    <Check className="h-3 w-3 text-emerald-400" />
+                    <span>Copied URL</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-3 w-3" />
+                    <span>Copy Shortcut URL</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        )}
+      </section>
+
+      {/* Accordion 2: Body & Readiness Check-In */}
       <section className="rounded-2xl border border-zinc-800/60 bg-zinc-950/75 overflow-hidden">
         <button
           type="button"
