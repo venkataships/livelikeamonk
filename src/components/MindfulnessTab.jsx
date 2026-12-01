@@ -9,9 +9,13 @@ import {
   CheckCircle2,
   Trash2,
 } from 'lucide-react';
-import { formatShortDate } from '../lib/lifeAnalytics';
+import { formatShortDate, shiftDateStr } from '../lib/lifeAnalytics';
 
 const HALT_META = {
+  autopilot: {
+    label: 'Autopilot / Wake-Up Reflex',
+    swap: 'Charge phone across the room or outside the bedroom; drink 1 glass of water + get 2 mins of daylight before unlocking.',
+  },
   hungry: {
     label: 'Hungry / Blood Sugar Dip',
     swap: 'Drink 12oz cold water + eat 20–25g protein (Greek yogurt, boiled eggs, or whey shake) before deciding.',
@@ -31,13 +35,59 @@ const HALT_META = {
 };
 
 const IMPULSE_LABELS = {
-  food_craving: 'Late-Night Takeout / Junk Craving',
-  skip_workout: 'Urge to Skip Workout',
+  morning_phone: 'Morning Phone in Bed',
   doomscrolling: 'Doomscrolling / Screen Loop',
-  impulse_spend: 'Impulse Purchase',
+  food_craving: 'Mindless Snacking / Takeout Craving',
+  skip_workout: 'Urge to Skip Workout',
+  procrastination: 'Procrastination / Focus Drift',
+  sleep_drift: 'Wake-Up / Sleep Schedule Drift',
   late_sleep: 'Revenge Bedtime Procrastination',
-  other: 'Other Impulse',
+  impulse_spend: 'Impulse Purchase',
+  other: 'Other Habit Moment',
 };
+
+const QUICK_MOMENT_PRESETS = [
+  {
+    label: 'Morning Phone in Bed (20m)',
+    impulse_type: 'morning_phone',
+    halt_trigger: 'autopilot',
+    occurred_time: '08:30',
+    duration_minutes: '20',
+    outcome: 'acted',
+    description: 'Woke up and looked at phone in bed',
+    tomorrow_fix: 'Charge phone outside bedroom or across the room',
+  },
+  {
+    label: 'Midday Scroll Loop (15m)',
+    impulse_type: 'doomscrolling',
+    halt_trigger: 'lonely_bored',
+    occurred_time: '',
+    duration_minutes: '15',
+    outcome: 'acted',
+    description: 'Got pulled into mindless scrolling',
+    tomorrow_fix: 'Take a 3-min stretch or water break instead',
+  },
+  {
+    label: 'Late Night Scroll (30m)',
+    impulse_type: 'late_sleep',
+    halt_trigger: 'tired',
+    occurred_time: '',
+    duration_minutes: '30',
+    outcome: 'acted',
+    description: 'Stayed up scrolling past target bedtime',
+    tomorrow_fix: 'Set bedtime alarm and switch to physical book',
+  },
+  {
+    label: 'Skipped Routine',
+    impulse_type: 'skip_workout',
+    halt_trigger: 'tired',
+    occurred_time: '',
+    duration_minutes: '',
+    outcome: 'acted',
+    description: 'Skipped planned routine due to low energy',
+    tomorrow_fix: 'Do the 15-Min Rescue workout to protect Never Miss Twice',
+  },
+];
 
 export default function MindfulnessTab({
   todayStr,
@@ -93,12 +143,15 @@ export default function MindfulnessTab({
     return 'Rest empty (4s)…';
   }, [breathTick]);
 
-  // Impulse form
-  const [impulseType, setImpulseType] = useState('food_craving');
+  // Impulse & Habit Moment form
+  const [impulseType, setImpulseType] = useState('morning_phone');
   const [impulseDesc, setImpulseDesc] = useState('');
-  const [haltTrigger, setHaltTrigger] = useState('tired');
+  const [haltTrigger, setHaltTrigger] = useState('autopilot');
   const [intensity, setIntensity] = useState(3);
-  const [outcome, setOutcome] = useState('surfed');
+  const [outcome, setOutcome] = useState('acted');
+  const [occurredTime, setOccurredTime] = useState('');
+  const [durationMinutes, setDurationMinutes] = useState('');
+  const [tomorrowFix, setTomorrowFix] = useState('');
   const [swapAction, setSwapAction] = useState('');
 
   const handleSaveJournal = async (e) => {
@@ -129,18 +182,36 @@ export default function MindfulnessTab({
       halt_trigger: haltTrigger,
       intensity: Number(intensity || 3),
       outcome,
+      occurred_time: occurredTime || '',
+      duration_minutes:
+        durationMinutes === '' ? null : Math.max(0, Number(durationMinutes)),
+      tomorrow_fix: tomorrowFix.trim(),
       swap_action: swapAction.trim(),
       takeaway: '',
     });
     setImpulseDesc('');
+    setOccurredTime('');
+    setDurationMinutes('');
+    setTomorrowFix('');
     setSwapAction('');
   };
 
-  // Top HALT trigger insight
+  // Top HALT trigger + 7-day screen/friction & phone-free mornings insight
   const impulseStats = useMemo(() => {
-    if (impulseLogs.length === 0) return null;
+    const weekStart = shiftDateStr(todayStr, -6);
+    const wkLogs = impulseLogs.filter((i) => i.log_date >= weekStart);
+    const wkMinutes = wkLogs.reduce((sum, i) => sum + (Number(i.duration_minutes) || 0), 0);
+    const phoneFreeMornings = checkins.filter(
+      (c) =>
+        c.log_date >= weekStart &&
+        c.morning_phone_minutes !== null &&
+        c.morning_phone_minutes !== undefined &&
+        Number(c.morning_phone_minutes) === 0
+    ).length;
+
     const surfed = impulseLogs.filter((i) => i.outcome !== 'acted').length;
-    const winRate = Math.round((surfed / impulseLogs.length) * 100);
+    const winRate =
+      impulseLogs.length > 0 ? Math.round((surfed / impulseLogs.length) * 100) : 100;
     const counts = {};
     for (const i of impulseLogs) {
       counts[i.halt_trigger] = (counts[i.halt_trigger] || 0) + 1;
@@ -148,10 +219,12 @@ export default function MindfulnessTab({
     const topTrigger = Object.entries(counts).sort((a, b) => b[1] - a[1])[0]?.[0];
     return {
       total: impulseLogs.length,
+      wkMinutes,
+      phoneFreeMornings,
       winRate,
-      topTriggerLabel: HALT_META[topTrigger]?.label || topTrigger,
+      topTriggerLabel: topTrigger ? HALT_META[topTrigger]?.label || topTrigger : 'None yet',
     };
-  }, [impulseLogs]);
+  }, [impulseLogs, checkins, todayStr]);
 
   return (
     <div className="space-y-6">
@@ -310,23 +383,68 @@ export default function MindfulnessTab({
           )}
         </form>
 
-        {/* Right: HALT Impulse & Trigger Logger */}
+        {/* Right: Habit Moments, Friction & HALT Tracker */}
         <div className="lg:col-span-6 rounded-2xl border border-zinc-800/80 bg-zinc-950/80 p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
               <h3 className="text-sm font-semibold text-zinc-100 flex items-center gap-2">
                 <ShieldAlert className="h-4 w-4 text-amber-400" />
-                <span>HALT Impulse & Pattern Tracker</span>
+                <span>Habit Moments, Friction &amp; HALT Tracker</span>
               </h3>
               <p className="text-xs text-zinc-400">
-                Name the urge (`Hungry / Angry-Stressed / Lonely-Bored / Tired`) to break autopilot.
+                Log morning phone scroll, drift, or surfed urges—spot triggers without guilt.
               </p>
             </div>
-            {impulseStats && (
-              <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-medium text-emerald-300">
-                Surfed {impulseStats.winRate}% • Top Trigger: {impulseStats.topTriggerLabel}
+            <button
+              type="button"
+              onClick={() =>
+                onAskCoach(
+                  'mindfulness',
+                  'Analyze my recent wake-up times, morning phone minutes, habit slips, durations, and HALT triggers. Spot the biggest pattern and suggest 2 tiny, zero-guilt environmental tweaks for tomorrow morning.'
+                )
+              }
+              className="inline-flex items-center gap-1 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-medium text-emerald-300 hover:bg-emerald-500/20"
+            >
+              <Sparkles className="h-3 w-3" />
+              <span>Spot My Patterns</span>
+            </button>
+          </div>
+
+          <div className="flex flex-wrap gap-1.5 text-[11px]">
+            <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-0.5 font-medium text-amber-300">
+              {impulseStats.wkMinutes}m logged this week
+            </span>
+            <span className="rounded-full border border-sky-500/30 bg-sky-500/10 px-2.5 py-0.5 font-medium text-sky-300">
+              {impulseStats.phoneFreeMornings} phone-free morning
+              {impulseStats.phoneFreeMornings === 1 ? '' : 's'} (7d)
+            </span>
+            {impulseStats.total > 0 && (
+              <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 font-medium text-emerald-300">
+                Surfed {impulseStats.winRate}% • Top: {impulseStats.topTriggerLabel}
               </span>
             )}
+          </div>
+
+          {/* 1-Tap Quick Presets */}
+          <div className="flex flex-wrap gap-1.5">
+            {QUICK_MOMENT_PRESETS.map((preset) => (
+              <button
+                key={preset.label}
+                type="button"
+                onClick={() => {
+                  setImpulseType(preset.impulse_type);
+                  setHaltTrigger(preset.halt_trigger);
+                  setOccurredTime(preset.occurred_time);
+                  setDurationMinutes(preset.duration_minutes);
+                  setOutcome(preset.outcome);
+                  setImpulseDesc(preset.description);
+                  setTomorrowFix(preset.tomorrow_fix);
+                }}
+                className="rounded-lg border border-zinc-800 bg-zinc-900/70 px-2.5 py-1 text-[11px] text-zinc-300 hover:border-amber-500/40 hover:text-amber-300 transition"
+              >
+                + {preset.label}
+              </button>
+            ))}
           </div>
 
           <form onSubmit={handleLogImpulse} className="space-y-3">
@@ -350,13 +468,13 @@ export default function MindfulnessTab({
               >
                 {Object.entries(HALT_META).map(([k, v]) => (
                   <option key={k} value={k}>
-                    HALT: {v.label}
+                    Trigger: {v.label}
                   </option>
                 ))}
               </select>
             </div>
 
-            {/* Instant HALT Swap Prescription */}
+            {/* Instant Swap Prescription */}
             <div className="rounded-xl border border-amber-500/25 bg-amber-500/10 p-3 text-xs text-amber-200">
               <span className="font-semibold">Instant Swap Idea: </span>
               {HALT_META[haltTrigger]?.swap}
@@ -367,25 +485,59 @@ export default function MindfulnessTab({
               required
               value={impulseDesc}
               onChange={(e) => setImpulseDesc(e.target.value)}
-              placeholder="What was the impulse? (e.g. Wanted to order late-night pizza at 10:30pm)"
+              placeholder="What happened? (e.g. Woke up at 8:30 and looked at phone for 20 mins)"
               className="w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs text-zinc-100"
             />
 
+            <div className="grid grid-cols-2 sm:grid-cols-12 gap-2.5">
+              <div className="sm:col-span-3">
+                <label className="block text-[10px] text-zinc-500 mb-1">Time</label>
+                <input
+                  type="time"
+                  value={occurredTime}
+                  onChange={(e) => setOccurredTime(e.target.value)}
+                  className="w-full rounded-xl border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs tabular-nums text-zinc-100"
+                />
+              </div>
+              <div className="sm:col-span-3">
+                <label className="block text-[10px] text-zinc-500 mb-1">Duration (m)</label>
+                <input
+                  type="number"
+                  min="0"
+                  max="600"
+                  value={durationMinutes}
+                  onChange={(e) => setDurationMinutes(e.target.value)}
+                  placeholder="20"
+                  className="w-full rounded-xl border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs tabular-nums text-zinc-100"
+                />
+              </div>
+              <div className="col-span-2 sm:col-span-6">
+                <label className="block text-[10px] text-zinc-500 mb-1">Outcome</label>
+                <select
+                  value={outcome}
+                  onChange={(e) => setOutcome(e.target.value)}
+                  className="w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs text-zinc-100"
+                >
+                  <option value="acted">📝 Happened (Zero-Guilt Awareness)</option>
+                  <option value="surfed">🌊 Surfed &amp; Let It Pass</option>
+                  <option value="healthy_swap">🍵 Did a Healthy Swap</option>
+                </select>
+              </div>
+            </div>
+
             <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
-              <select
-                value={outcome}
-                onChange={(e) => setOutcome(e.target.value)}
+              <input
+                type="text"
+                value={tomorrowFix}
+                onChange={(e) => setTomorrowFix(e.target.value)}
+                placeholder="Tiny fix for tomorrow (e.g. Charge phone in kitchen)"
                 className="sm:col-span-5 rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs text-zinc-100"
-              >
-                <option value="surfed">🌊 Surfed & Let It Pass</option>
-                <option value="healthy_swap">🍵 Did a Healthy Swap</option>
-                <option value="acted">📝 Acted (Log Zero-Guilt Lesson)</option>
-              </select>
+              />
               <input
                 type="text"
                 value={swapAction}
                 onChange={(e) => setSwapAction(e.target.value)}
-                placeholder="What did you do instead / what did you notice?"
+                placeholder="Notes / what you noticed…"
                 className="sm:col-span-5 rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs text-zinc-100"
               />
               <button
@@ -397,52 +549,73 @@ export default function MindfulnessTab({
             </div>
           </form>
 
-          {/* Recent Impulses */}
+          {/* Recent Impulses & Habit Moments */}
           <div className="space-y-2 max-h-64 overflow-y-auto pt-2 border-t border-zinc-800/80">
             {impulseLogs.length === 0 ? (
               <p className="text-xs text-zinc-500">
-                No impulses logged yet — next time an urge hits, log it here to spot your HALT pattern.
+                No moments logged yet — tap a quick preset above or log any morning phone drift or urge here.
               </p>
             ) : (
-              impulseLogs.slice(0, 10).map((item) => (
-                <div
-                  key={item.id}
-                  className="flex items-start justify-between gap-2 rounded-xl border border-zinc-800/70 bg-zinc-900/40 p-3 text-xs"
-                >
-                  <div className="space-y-0.5">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="font-mono text-[11px] text-zinc-500">
-                        {formatShortDate(item.log_date)}
-                      </span>
-                      <span
-                        className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${
-                          item.outcome === 'acted'
-                            ? 'border-amber-500/30 bg-amber-500/10 text-amber-300'
-                            : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
-                        }`}
-                      >
-                        {item.outcome === 'surfed'
-                          ? 'Surfed'
-                          : item.outcome === 'healthy_swap'
-                          ? 'Healthy Swap'
-                          : 'Lesson Logged'}
-                      </span>
-                      <span className="font-medium text-zinc-100">{item.description}</span>
-                    </div>
-                    <div className="text-[11px] text-zinc-400">
-                      Trigger: {HALT_META[item.halt_trigger]?.label || item.halt_trigger}
-                      {item.swap_action ? ` • Action: ${item.swap_action}` : ''}
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => onDeleteImpulseLog(item.id)}
-                    className="p-1 text-zinc-500 hover:text-rose-400"
+              impulseLogs.slice(0, 12).map((item) => {
+                const timeDur = [
+                  item.occurred_time,
+                  item.duration_minutes !== null && item.duration_minutes !== undefined
+                    ? `${item.duration_minutes}m`
+                    : '',
+                ]
+                  .filter(Boolean)
+                  .join(' • ');
+
+                return (
+                  <div
+                    key={item.id}
+                    className="flex items-start justify-between gap-2 rounded-xl border border-zinc-800/70 bg-zinc-900/40 p-3 text-xs"
                   >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              ))
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-mono text-[11px] text-zinc-500">
+                          {formatShortDate(item.log_date)}
+                        </span>
+                        {timeDur && (
+                          <span className="rounded-md bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-amber-300">
+                            {timeDur}
+                          </span>
+                        )}
+                        <span
+                          className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${
+                            item.outcome === 'acted'
+                              ? 'border-amber-500/30 bg-amber-500/10 text-amber-300'
+                              : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
+                          }`}
+                        >
+                          {item.outcome === 'surfed'
+                            ? 'Surfed'
+                            : item.outcome === 'healthy_swap'
+                            ? 'Healthy Swap'
+                            : IMPULSE_LABELS[item.impulse_type] || 'Logged'}
+                        </span>
+                        <span className="font-medium text-zinc-100">{item.description}</span>
+                      </div>
+                      <div className="text-[11px] text-zinc-400">
+                        Trigger: {HALT_META[item.halt_trigger]?.label || item.halt_trigger}
+                        {item.swap_action ? ` • Note: ${item.swap_action}` : ''}
+                      </div>
+                      {item.tomorrow_fix && (
+                        <div className="text-[11px] text-emerald-300/90">
+                          Fix for tomorrow: {item.tomorrow_fix}
+                        </div>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onDeleteImpulseLog(item.id)}
+                      className="p-1 text-zinc-500 hover:text-rose-400"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                );
+              })
             )}
           </div>
         </div>

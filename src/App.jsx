@@ -737,6 +737,7 @@ function SanctuaryShell({ session, aalInfo, signOut }) {
             seedingStarter={seedingStarter}
             onLoadStarterBlueprint={handleLoadStarterBlueprint}
             onSaveCheckin={handleSaveCheckin}
+            onAddImpulseLog={handleAddImpulseLog}
             onOpenTab={setActiveTab}
             onLaunchWorkout={launchWorkout}
             onAskCoach={askCoach}
