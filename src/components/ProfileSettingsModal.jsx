@@ -1,0 +1,167 @@
+import { useState } from 'react';
+import { X, Download, Save } from 'lucide-react';
+
+export default function ProfileSettingsModal({
+  profile,
+  onClose,
+  onSaveProfile,
+  onExportBackup,
+}) {
+  const [form, setForm] = useState({
+    display_name: profile.display_name || 'Monk',
+    protein_target_g: profile.protein_target_g || 150,
+    calories_target: profile.calories_target || 2200,
+    fiber_target_g: profile.fiber_target_g || 30,
+    veggie_target_servings: profile.veggie_target_servings || 4,
+    water_target_oz: profile.water_target_oz || 96,
+    steps_target: profile.steps_target || 8500,
+    weekly_workout_target: profile.weekly_workout_target || 4,
+    dietary_notes: profile.dietary_notes || '',
+    north_star:
+      profile.north_star || 'Strong body, calm mind, nutrient-rich meals, joyful days.',
+  });
+  const [saving, setSaving] = useState(false);
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      await onSaveProfile({
+        display_name: form.display_name.trim() || 'Monk',
+        protein_target_g: Number(form.protein_target_g || 150),
+        calories_target: Number(form.calories_target || 2200),
+        fiber_target_g: Number(form.fiber_target_g || 30),
+        veggie_target_servings: Number(form.veggie_target_servings || 4),
+        water_target_oz: Number(form.water_target_oz || 96),
+        steps_target: Number(form.steps_target || 8500),
+        weekly_workout_target: Number(form.weekly_workout_target || 4),
+        dietary_notes: form.dietary_notes.trim(),
+        north_star: form.north_star.trim(),
+      });
+      onClose();
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
+      <div className="w-full max-w-lg rounded-2xl border border-zinc-800 bg-zinc-950 p-6 space-y-5 shadow-2xl">
+        <div className="flex items-center justify-between">
+          <h3 className="text-base font-bold text-zinc-100">Monk Targets & Dietary Preferences</h3>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-lg p-1 text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="space-y-4 text-xs">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+            <div>
+              <label className="block text-zinc-400 mb-1">Daily Protein (g)</label>
+              <input
+                type="number"
+                value={form.protein_target_g}
+                onChange={(e) => setForm({ ...form, protein_target_g: e.target.value })}
+                className="w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-zinc-100"
+              />
+            </div>
+            <div>
+              <label className="block text-zinc-400 mb-1">Daily Calories</label>
+              <input
+                type="number"
+                value={form.calories_target}
+                onChange={(e) => setForm({ ...form, calories_target: e.target.value })}
+                className="w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-zinc-100"
+              />
+            </div>
+            <div>
+              <label className="block text-zinc-400 mb-1">Fiber (g)</label>
+              <input
+                type="number"
+                value={form.fiber_target_g}
+                onChange={(e) => setForm({ ...form, fiber_target_g: e.target.value })}
+                className="w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-zinc-100"
+              />
+            </div>
+            <div>
+              <label className="block text-zinc-400 mb-1">Water (oz)</label>
+              <input
+                type="number"
+                value={form.water_target_oz}
+                onChange={(e) => setForm({ ...form, water_target_oz: e.target.value })}
+                className="w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-zinc-100"
+              />
+            </div>
+            <div>
+              <label className="block text-zinc-400 mb-1">Steps Target</label>
+              <input
+                type="number"
+                value={form.steps_target}
+                onChange={(e) => setForm({ ...form, steps_target: e.target.value })}
+                className="w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-zinc-100"
+              />
+            </div>
+            <div>
+              <label className="block text-zinc-400 mb-1">Workouts / Week</label>
+              <input
+                type="number"
+                min="1"
+                max="7"
+                value={form.weekly_workout_target}
+                onChange={(e) => setForm({ ...form, weekly_workout_target: e.target.value })}
+                className="w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-zinc-100"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-zinc-400 mb-1">
+              Dietary Notes & Kitchen Preferences (shared with AI Chef)
+            </label>
+            <input
+              type="text"
+              value={form.dietary_notes}
+              onChange={(e) => setForm({ ...form, dietary_notes: e.target.value })}
+              placeholder="e.g. High-protein, love Indian/Mediterranean flavors, minimal added sugar, air-fryer friendly…"
+              className="w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-zinc-100"
+            />
+          </div>
+
+          <div>
+            <label className="block text-zinc-400 mb-1">Personal North Star Mantra</label>
+            <input
+              type="text"
+              value={form.north_star}
+              onChange={(e) => setForm({ ...form, north_star: e.target.value })}
+              className="w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-zinc-100"
+            />
+          </div>
+
+          <div className="flex items-center justify-between pt-2 border-t border-zinc-800">
+            <button
+              type="button"
+              onClick={onExportBackup}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2 font-medium text-zinc-300 hover:bg-zinc-800"
+            >
+              <Download className="h-3.5 w-3.5" />
+              <span>Export JSON Backup</span>
+            </button>
+
+            <button
+              type="submit"
+              disabled={saving}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 px-4 py-2 font-semibold text-zinc-950 hover:bg-emerald-400"
+            >
+              <Save className="h-3.5 w-3.5" />
+              <span>{saving ? 'Saving…' : 'Save Targets'}</span>
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}

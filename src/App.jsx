@@ -1,0 +1,699 @@
+import { useCallback, useEffect, useState } from 'react';
+import {
+  Flame,
+  LayoutDashboard,
+  Dumbbell,
+  Utensils,
+  Home,
+  Wind,
+  HeartHandshake,
+  Sparkles,
+  Sun,
+  Moon,
+  SlidersHorizontal,
+  LogOut,
+  ShieldCheck,
+  RefreshCw,
+} from 'lucide-react';
+import AuthVaultGate from './components/AuthVaultGate';
+import TodayHub from './components/TodayHub';
+import WorkoutsTab from './components/WorkoutsTab';
+import NutritionTab from './components/NutritionTab';
+import ChoresTab from './components/ChoresTab';
+import MindfulnessTab from './components/MindfulnessTab';
+import JoyHobbiesTab from './components/JoyHobbiesTab';
+import CoachTab from './components/CoachTab';
+import ProfileSettingsModal from './components/ProfileSettingsModal';
+import { supabase } from './lib/supabase';
+import { applyTheme, loadTheme, saveTheme } from './lib/theme';
+import { getLocalDateStr } from './lib/lifeAnalytics';
+import {
+  STARTER_CHORES,
+  STARTER_HOBBIES,
+  STARTER_PANTRY_ITEMS,
+  STARTER_WORKOUT_TEMPLATES,
+} from './lib/starterPack';
+
+const DEFAULT_PROFILE = {
+  display_name: 'Monk',
+  protein_target_g: 150,
+  calories_target: 2200,
+  fiber_target_g: 30,
+  veggie_target_servings: 4,
+  water_target_oz: 96,
+  steps_target: 8500,
+  weekly_workout_target: 4,
+  split_rotation: ['push', 'pull', 'legs', 'core'],
+  dietary_notes: '',
+  north_star: 'Strong body, calm mind, nutrient-rich meals, joyful days.',
+};
+
+const TABS = [
+  { id: 'today', label: 'Today Hub', icon: LayoutDashboard },
+  { id: 'workouts', label: 'Workouts', icon: Dumbbell },
+  { id: 'nutrition', label: 'Nutrition & Pantry', icon: Utensils },
+  { id: 'chores', label: 'Calm Chores', icon: Home },
+  { id: 'mindfulness', label: 'Mind & Impulses', icon: Wind },
+  { id: 'joy', label: 'Joy & Hobbies', icon: HeartHandshake },
+  { id: 'coach', label: 'Gemini Coach', icon: Sparkles },
+];
+
+function SanctuaryShell({ session, aalInfo, signOut }) {
+  const [theme, setTheme] = useState(() => loadTheme());
+  const [activeTab, setActiveTab] = useState('today');
+  const [settingsOpen, setSettingsOpen] = useState(false);
+
+  const [todayStr] = useState(() => getLocalDateStr());
+  const [loading, setLoading] = useState(true);
+  const [seedingStarter, setSeedingStarter] = useState(false);
+  const [errorBanner, setErrorBanner] = useState('');
+
+  // Vault State
+  const [profile, setProfile] = useState(DEFAULT_PROFILE);
+  const [checkins, setCheckins] = useState([]);
+  const [templates, setTemplates] = useState([]);
+  const [workoutLogs, setWorkoutLogs] = useState([]);
+  const [meals, setMeals] = useState([]);
+  const [pantryItems, setPantryItems] = useState([]);
+  const [chores, setChores] = useState([]);
+  const [impulseLogs, setImpulseLogs] = useState([]);
+  const [hobbies, setHobbies] = useState([]);
+  const [joyLogs, setJoyLogs] = useState([]);
+
+  // Cross-tab bridges
+  const [pendingWorkoutSplit, setPendingWorkoutSplit] = useState('');
+  const [coachBridge, setCoachBridge] = useState({ mode: 'kitchen', prompt: '' });
+
+  useEffect(() => {
+    applyTheme(theme);
+  }, [theme]);
+
+  const fetchAllData = useCallback(async () => {
+    setLoading(true);
+    setErrorBanner('');
+    try {
+      const [
+        profRes,
+        chkRes,
+        tplRes,
+        wkRes,
+        mealRes,
+        panRes,
+        chRes,
+        impRes,
+        hobRes,
+        joyRes,
+      ] = await Promise.all([
+        supabase.from('life_profile').select('*').maybeSingle(),
+        supabase
+          .from('life_daily_checkins')
+          .select('*')
+          .order('log_date', { ascending: false })
+          .limit(60),
+        supabase
+          .from('life_workout_templates')
+          .select('*')
+          .order('sort_order', { ascending: true }),
+        supabase
+          .from('life_workout_logs')
+          .select('*')
+          .order('workout_date', { ascending: false })
+          .limit(90),
+        supabase
+          .from('life_meals')
+          .select('*')
+          .order('meal_date', { ascending: false })
+          .order('created_at', { ascending: false })
+          .limit(120),
+        supabase
+          .from('life_pantry_items')
+          .select('*')
+          .order('category', { ascending: true })
+          .order('name', { ascending: true }),
+        supabase.from('life_chores').select('*').order('created_at', { ascending: true }),
+        supabase
+          .from('life_impulse_logs')
+          .select('*')
+          .order('logged_at', { ascending: false })
+          .limit(60),
+        supabase.from('life_hobbies').select('*').order('created_at', { ascending: true }),
+        supabase
+          .from('life_joy_logs')
+          .select('*')
+          .order('log_date', { ascending: false })
+          .limit(60),
+      ]);
+
+      if (profRes.error) throw profRes.error;
+
+      if (profRes.data) {
+        setProfile(profRes.data);
+      } else {
+        const { data: initProf } = await supabase
+          .from('life_profile')
+          .upsert({ user_id: session.user.id, ...DEFAULT_PROFILE })
+          .select('*')
+          .single();
+        if (initProf) setProfile(initProf);
+      }
+
+      setCheckins(chkRes.data || []);
+      setTemplates(tplRes.data || []);
+      setWorkoutLogs(wkRes.data || []);
+      setMeals(mealRes.data || []);
+      setPantryItems(panRes.data || []);
+      setChores(chRes.data || []);
+      setImpulseLogs(impRes.data || []);
+      setHobbies(hobRes.data || []);
+      setJoyLogs(joyRes.data || []);
+    } catch (err) {
+      setErrorBanner(err?.message || 'Could not load LiveLikeAMonk data.');
+    } finally {
+      setLoading(false);
+    }
+  }, [session.user.id]);
+
+  useEffect(() => {
+    fetchAllData();
+  }, [fetchAllData]);
+
+  const handleLoadStarterBlueprint = async () => {
+    setSeedingStarter(true);
+    setErrorBanner('');
+    try {
+      const ops = [];
+      if (templates.length === 0) {
+        ops.push(supabase.from('life_workout_templates').insert(STARTER_WORKOUT_TEMPLATES));
+      }
+      if (pantryItems.length === 0) {
+        ops.push(supabase.from('life_pantry_items').insert(STARTER_PANTRY_ITEMS));
+      }
+      if (chores.length === 0) {
+        ops.push(supabase.from('life_chores').insert(STARTER_CHORES));
+      }
+      if (hobbies.length === 0) {
+        ops.push(supabase.from('life_hobbies').insert(STARTER_HOBBIES));
+      }
+      await Promise.all(ops);
+      await fetchAllData();
+    } catch (err) {
+      setErrorBanner(err?.message || 'Failed to seed starter blueprint.');
+    } finally {
+      setSeedingStarter(false);
+    }
+  };
+
+  // CRUD Handlers
+  const handleSaveProfile = async (patch) => {
+    const { data, error } = await supabase
+      .from('life_profile')
+      .upsert(
+        { user_id: session.user.id, ...profile, ...patch, updated_at: new Date().toISOString() },
+        { onConflict: 'user_id' }
+      )
+      .select('*')
+      .single();
+    if (error) {
+      setErrorBanner(error.message);
+      return;
+    }
+    if (data) setProfile(data);
+  };
+
+  const handleSaveCheckin = async (payload) => {
+    const existing = checkins.find((c) => c.log_date === payload.log_date);
+    const merged = {
+      ...(existing || {}),
+      ...payload,
+      user_id: session.user.id,
+      updated_at: new Date().toISOString(),
+    };
+    delete merged.id;
+
+    const { data, error } = await supabase
+      .from('life_daily_checkins')
+      .upsert(merged, { onConflict: 'user_id,log_date' })
+      .select('*')
+      .single();
+
+    if (error) {
+      setErrorBanner(error.message);
+      return;
+    }
+    if (data) {
+      setCheckins((prev) => {
+        const filtered = prev.filter((c) => c.log_date !== data.log_date);
+        return [data, ...filtered].sort((a, b) =>
+          String(b.log_date).localeCompare(String(a.log_date))
+        );
+      });
+    }
+  };
+
+  const handleSaveWorkoutLog = async (payload) => {
+    const { data, error } = await supabase
+      .from('life_workout_logs')
+      .insert(payload)
+      .select('*')
+      .single();
+    if (error) {
+      setErrorBanner(error.message);
+      return;
+    }
+    if (data) setWorkoutLogs((prev) => [data, ...prev]);
+  };
+
+  const handleDeleteWorkoutLog = async (id) => {
+    await supabase.from('life_workout_logs').delete().eq('id', id);
+    setWorkoutLogs((prev) => prev.filter((w) => w.id !== id));
+  };
+
+  const handleSaveTemplate = async (tpl) => {
+    if (tpl.id) {
+      const { data } = await supabase
+        .from('life_workout_templates')
+        .update({
+          name: tpl.name,
+          estimated_minutes: tpl.estimated_minutes,
+          exercises: tpl.exercises,
+        })
+        .eq('id', tpl.id)
+        .select('*')
+        .single();
+      if (data) {
+        setTemplates((prev) => prev.map((x) => (x.id === data.id ? data : x)));
+      }
+    } else {
+      const { data } = await supabase
+        .from('life_workout_templates')
+        .insert({
+          split_key: tpl.split_key,
+          name: tpl.name,
+          is_rescue: tpl.is_rescue,
+          estimated_minutes: tpl.estimated_minutes,
+          exercises: tpl.exercises,
+          sort_order: tpl.sort_order,
+        })
+        .select('*')
+        .single();
+      if (data) setTemplates((prev) => [...prev, data]);
+    }
+  };
+
+  const handleAddMeal = async (payload) => {
+    const { data, error } = await supabase
+      .from('life_meals')
+      .insert(payload)
+      .select('*')
+      .single();
+    if (error) {
+      setErrorBanner(error.message);
+      return;
+    }
+    if (data) setMeals((prev) => [data, ...prev]);
+  };
+
+  const handleDeleteMeal = async (id) => {
+    await supabase.from('life_meals').delete().eq('id', id);
+    setMeals((prev) => prev.filter((m) => m.id !== id));
+  };
+
+  const handleAddPantryItem = async (payload) => {
+    const { data, error } = await supabase
+      .from('life_pantry_items')
+      .insert(payload)
+      .select('*')
+      .single();
+    if (error) {
+      setErrorBanner(error.message);
+      return;
+    }
+    if (data) setPantryItems((prev) => [...prev, data]);
+  };
+
+  const handleCyclePantryStatus = async (id, nextStatus) => {
+    const { data } = await supabase
+      .from('life_pantry_items')
+      .update({ status: nextStatus, updated_at: new Date().toISOString() })
+      .eq('id', id)
+      .select('*')
+      .single();
+    if (data) {
+      setPantryItems((prev) => prev.map((p) => (p.id === id ? data : p)));
+    }
+  };
+
+  const handleDeletePantryItem = async (id) => {
+    await supabase.from('life_pantry_items').delete().eq('id', id);
+    setPantryItems((prev) => prev.filter((p) => p.id !== id));
+  };
+
+  const handleCompleteChore = async (chore) => {
+    const nextStreak = (Number(chore.streak_count) || 0) + 1;
+    const { data } = await supabase
+      .from('life_chores')
+      .update({ last_completed_date: todayStr, streak_count: nextStreak })
+      .eq('id', chore.id)
+      .select('*')
+      .single();
+    if (data) {
+      setChores((prev) => prev.map((c) => (c.id === chore.id ? data : c)));
+    }
+  };
+
+  const handleAddChore = async (payload) => {
+    const { data } = await supabase
+      .from('life_chores')
+      .insert(payload)
+      .select('*')
+      .single();
+    if (data) setChores((prev) => [...prev, data]);
+  };
+
+  const handleDeleteChore = async (id) => {
+    await supabase.from('life_chores').delete().eq('id', id);
+    setChores((prev) => prev.filter((c) => c.id !== id));
+  };
+
+  const handleAddImpulseLog = async (payload) => {
+    const { data } = await supabase
+      .from('life_impulse_logs')
+      .insert(payload)
+      .select('*')
+      .single();
+    if (data) setImpulseLogs((prev) => [data, ...prev]);
+  };
+
+  const handleDeleteImpulseLog = async (id) => {
+    await supabase.from('life_impulse_logs').delete().eq('id', id);
+    setImpulseLogs((prev) => prev.filter((i) => i.id !== id));
+  };
+
+  const handleAddHobby = async (payload) => {
+    const { data } = await supabase
+      .from('life_hobbies')
+      .insert(payload)
+      .select('*')
+      .single();
+    if (data) setHobbies((prev) => [...prev, data]);
+  };
+
+  const handleDeleteHobby = async (id) => {
+    await supabase.from('life_hobbies').delete().eq('id', id);
+    setHobbies((prev) => prev.filter((h) => h.id !== id));
+  };
+
+  const handleLogJoySession = async ({ hobby, log_date, activity, duration_minutes, joy_rating, note }) => {
+    const { data: joyRow } = await supabase
+      .from('life_joy_logs')
+      .insert({
+        hobby_id: hobby?.id || null,
+        log_date,
+        activity,
+        duration_minutes,
+        joy_rating,
+        note,
+      })
+      .select('*')
+      .single();
+    if (joyRow) setJoyLogs((prev) => [joyRow, ...prev]);
+
+    if (hobby?.id) {
+      const { data: updatedHobby } = await supabase
+        .from('life_hobbies')
+        .update({
+          sessions_logged: (Number(hobby.sessions_logged) || 0) + 1,
+          last_enjoyed_date: log_date,
+        })
+        .eq('id', hobby.id)
+        .select('*')
+        .single();
+      if (updatedHobby) {
+        setHobbies((prev) => prev.map((h) => (h.id === hobby.id ? updatedHobby : h)));
+      }
+    }
+  };
+
+  const handleDeleteJoyLog = async (id) => {
+    await supabase.from('life_joy_logs').delete().eq('id', id);
+    setJoyLogs((prev) => prev.filter((j) => j.id !== id));
+  };
+
+  const handleExportBackup = () => {
+    const blob = new Blob(
+      [
+        JSON.stringify(
+          {
+            exported_at: new Date().toISOString(),
+            app: 'LiveLikeAMonk',
+            profile,
+            checkins,
+            templates,
+            workoutLogs,
+            meals,
+            pantryItems,
+            chores,
+            impulseLogs,
+            hobbies,
+            joyLogs,
+          },
+          null,
+          2
+        ),
+      ],
+      { type: 'application/json' }
+    );
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `livelikeamonk-backup-${todayStr}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const launchWorkout = (splitKey) => {
+    setPendingWorkoutSplit(splitKey);
+    setActiveTab('workouts');
+  };
+
+  const askCoach = (mode, prompt) => {
+    setCoachBridge({ mode, prompt });
+    setActiveTab('coach');
+  };
+
+  const isStarterEmpty =
+    !loading &&
+    templates.length === 0 &&
+    pantryItems.length === 0 &&
+    chores.length === 0 &&
+    hobbies.length === 0;
+
+  return (
+    <div className="min-h-screen bg-[#09090b] text-zinc-100">
+      {/* Top Sticky Bar */}
+      <header className="sticky top-0 z-30 border-b border-zinc-800/80 bg-[#09090b]/90 backdrop-blur-md">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400">
+              <Flame className="h-4 w-4" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h1 className="text-sm sm:text-base font-bold tracking-tight text-zinc-100">
+                  LiveLikeAMonk
+                </h1>
+                <span className="hidden sm:inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium text-emerald-300">
+                  <ShieldCheck className="h-3 w-3" />
+                  {aalInfo.currentLevel === 'aal2' ? 'AAL2 Locked' : 'Owner RLS'}
+                </span>
+              </div>
+              <p className="text-[11px] text-zinc-400 hidden sm:block">
+                Fitness • Whole-Food Nutrition • Calm Space • Joyful Life
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={fetchAllData}
+              className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-2 text-zinc-400 hover:text-zinc-200"
+              title="Refresh data"
+            >
+              <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
+            </button>
+            <button
+              type="button"
+              onClick={() => setTheme((t) => saveTheme(t === 'dark' ? 'light' : 'dark'))}
+              className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-2 text-zinc-400 hover:text-zinc-200"
+              title="Toggle Dark / Light theme"
+            >
+              {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            </button>
+            <button
+              type="button"
+              onClick={() => setSettingsOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-800 bg-zinc-900/70 px-3 py-2 text-xs font-medium text-zinc-300 hover:bg-zinc-800"
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Targets</span>
+            </button>
+            <button
+              type="button"
+              onClick={signOut}
+              className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-2 text-zinc-400 hover:text-rose-400"
+              title="Sign out"
+            >
+              <LogOut className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* Navigation Tabs */}
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 pb-2.5 flex items-center gap-1.5 overflow-x-auto">
+          {TABS.map((tab) => {
+            const Icon = tab.icon;
+            const active = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                className={`shrink-0 inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-medium transition ${
+                  active
+                    ? 'bg-emerald-500 text-zinc-950 font-semibold shadow-sm'
+                    : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200'
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5" />
+                <span>{tab.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </header>
+
+      {/* Main Content */}
+      <main className="mx-auto max-w-7xl px-4 sm:px-6 py-6">
+        {errorBanner && (
+          <div className="mb-4 rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-200">
+            {errorBanner}
+          </div>
+        )}
+
+        {activeTab === 'today' && (
+          <TodayHub
+            todayStr={todayStr}
+            profile={profile}
+            checkins={checkins}
+            workoutLogs={workoutLogs}
+            meals={meals}
+            chores={chores}
+            impulseLogs={impulseLogs}
+            joyLogs={joyLogs}
+            isStarterEmpty={isStarterEmpty}
+            seedingStarter={seedingStarter}
+            onLoadStarterBlueprint={handleLoadStarterBlueprint}
+            onSaveCheckin={handleSaveCheckin}
+            onOpenTab={setActiveTab}
+            onLaunchWorkout={launchWorkout}
+            onAskCoach={askCoach}
+          />
+        )}
+
+        {activeTab === 'workouts' && (
+          <WorkoutsTab
+            todayStr={todayStr}
+            profile={profile}
+            templates={templates}
+            workoutLogs={workoutLogs}
+            initialSplit={pendingWorkoutSplit}
+            onConsumedInitialSplit={() => setPendingWorkoutSplit('')}
+            onSaveWorkoutLog={handleSaveWorkoutLog}
+            onDeleteWorkoutLog={handleDeleteWorkoutLog}
+            onSaveTemplate={handleSaveTemplate}
+            onAskCoach={askCoach}
+          />
+        )}
+
+        {activeTab === 'nutrition' && (
+          <NutritionTab
+            supabase={supabase}
+            todayStr={todayStr}
+            profile={profile}
+            meals={meals}
+            pantryItems={pantryItems}
+            onAddMeal={handleAddMeal}
+            onDeleteMeal={handleDeleteMeal}
+            onAddPantryItem={handleAddPantryItem}
+            onCyclePantryStatus={handleCyclePantryStatus}
+            onDeletePantryItem={handleDeletePantryItem}
+            onAskCoach={askCoach}
+          />
+        )}
+
+        {activeTab === 'chores' && (
+          <ChoresTab
+            todayStr={todayStr}
+            chores={chores}
+            onCompleteChore={handleCompleteChore}
+            onAddChore={handleAddChore}
+            onDeleteChore={handleDeleteChore}
+          />
+        )}
+
+        {activeTab === 'mindfulness' && (
+          <MindfulnessTab
+            todayStr={todayStr}
+            checkins={checkins}
+            impulseLogs={impulseLogs}
+            onSaveCheckin={handleSaveCheckin}
+            onAddImpulseLog={handleAddImpulseLog}
+            onDeleteImpulseLog={handleDeleteImpulseLog}
+            onAskCoach={askCoach}
+          />
+        )}
+
+        {activeTab === 'joy' && (
+          <JoyHobbiesTab
+            todayStr={todayStr}
+            hobbies={hobbies}
+            joyLogs={joyLogs}
+            onAddHobby={handleAddHobby}
+            onDeleteHobby={handleDeleteHobby}
+            onLogJoySession={handleLogJoySession}
+            onDeleteJoyLog={handleDeleteJoyLog}
+            onAskCoach={askCoach}
+          />
+        )}
+
+        {activeTab === 'coach' && (
+          <CoachTab
+            supabase={supabase}
+            todayStr={todayStr}
+            initialMode={coachBridge.mode}
+            initialPrompt={coachBridge.prompt}
+            onConsumedPrompt={() => setCoachBridge((prev) => ({ ...prev, prompt: '' }))}
+          />
+        )}
+      </main>
+
+      {settingsOpen && (
+        <ProfileSettingsModal
+          profile={profile}
+          onClose={() => setSettingsOpen(false)}
+          onSaveProfile={handleSaveProfile}
+          onExportBackup={handleExportBackup}
+        />
+      )}
+    </div>
+  );
+}
+
+export default function App() {
+  return (
+    <AuthVaultGate>
+      {(authProps) => <SanctuaryShell {...authProps} />}
+    </AuthVaultGate>
+  );
+}
