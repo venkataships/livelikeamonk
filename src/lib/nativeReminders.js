@@ -1,0 +1,137 @@
+import { Capacitor } from '@capacitor/core';
+import { LocalNotifications } from '@capacitor/local-notifications';
+import { Haptics, ImpactStyle } from '@capacitor/haptics';
+import { StatusBar, Style } from '@capacitor/status-bar';
+
+const REMINDERS_STORAGE_KEY = 'livelikeamonk.reminders.v1';
+
+export const DEFAULT_REMINDERS = {
+  morning: {
+    id: 101,
+    enabled: false,
+    hour: 8,
+    minute: 0,
+    title: 'Morning Monk Check-In',
+    body: 'Drink water + get 2 mins of sunlight before scrolling your phone.',
+  },
+  workout: {
+    id: 102,
+    enabled: false,
+    hour: 18,
+    minute: 30,
+    title: 'Never Miss Twice',
+    body: 'Log today’s Push/Pull/Legs/Core session (or a 15-Min Rescue) and hit your protein!',
+  },
+  bedtime: {
+    id: 103,
+    enabled: false,
+    hour: 22,
+    minute: 15,
+    title: 'Phone-Free Morning Prep',
+    body: 'Plug your phone in across the room tonight for a calm, scroll-free morning.',
+  },
+};
+
+export async function triggerLightHaptic() {
+  if (!Capacitor.isNativePlatform()) return;
+  try {
+    await Haptics.impact({ style: ImpactStyle.Light });
+  } catch {
+    // Ignore haptic failures on unsupported devices
+  }
+}
+
+export async function syncNativeStatusBar(theme) {
+  if (!Capacitor.isNativePlatform()) return;
+  try {
+    await StatusBar.setStyle({
+      style: theme === 'light' ? Style.Light : Style.Dark,
+    });
+  } catch {
+    // Ignore on web/unsupported
+  }
+}
+
+export function loadReminderSettings() {
+  try {
+    const raw = localStorage.getItem(REMINDERS_STORAGE_KEY);
+    if (!raw) return structuredClone(DEFAULT_REMINDERS);
+    const parsed = JSON.parse(raw);
+    const out = structuredClone(DEFAULT_REMINDERS);
+    for (const key of Object.keys(DEFAULT_REMINDERS)) {
+      if (parsed?.[key]) {
+        const h = Number(parsed[key].hour);
+        const m = Number(parsed[key].minute);
+        out[key] = {
+          ...out[key],
+          enabled: Boolean(parsed[key].enabled),
+          hour: Number.isFinite(h) && h >= 0 && h <= 23 ? h : out[key].hour,
+          minute: Number.isFinite(m) && m >= 0 && m <= 59 ? m : out[key].minute,
+        };
+      }
+    }
+    return out;
+  } catch {
+    return structuredClone(DEFAULT_REMINDERS);
+  }
+}
+
+export async function saveAndScheduleReminders(settings) {
+  localStorage.setItem(REMINDERS_STORAGE_KEY, JSON.stringify(settings));
+
+  if (!Capacitor.isNativePlatform()) {
+    return { scheduledCount: 0, native: false };
+  }
+
+  const perm = await LocalNotifications.requestPermissions();
+  if (perm.display !== 'granted') {
+    throw new Error('Notification permission was not granted in iOS Settings.');
+  }
+
+  const ids = Object.values(DEFAULT_REMINDERS).map((r) => ({ id: r.id }));
+  await LocalNotifications.cancel({ notifications: ids }).catch(() => {});
+
+  const toSchedule = Object.values(settings)
+    .filter((r) => r.enabled)
+    .map((r) => ({
+      id: r.id,
+      title: r.title,
+      body: r.body,
+      schedule: {
+        on: {
+          hour: Number(r.hour),
+          minute: Number(r.minute),
+        },
+        repeats: true,
+        allowWhileIdle: true,
+      },
+    }));
+
+  if (toSchedule.length > 0) {
+    await LocalNotifications.schedule({ notifications: toSchedule });
+  }
+
+  return { scheduledCount: toSchedule.length, native: true };
+}
+
+export async function sendTestNotification() {
+  if (!Capacitor.isNativePlatform()) {
+    throw new Error('Test notifications run inside the native iPhone app.');
+  }
+
+  const perm = await LocalNotifications.requestPermissions();
+  if (perm.display !== 'granted') {
+    throw new Error('Notification permission was not granted in iOS Settings.');
+  }
+
+  await LocalNotifications.schedule({
+    notifications: [
+      {
+        id: 199,
+        title: 'LiveLikeAMonk',
+        body: 'Daily reminders are active — ready for a strong, joyful day.',
+        schedule: { at: new Date(Date.now() + 3000) },
+      },
+    ],
+  });
+}

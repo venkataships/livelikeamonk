@@ -1,4 +1,7 @@
-// Device-local Screen Lock, Auto-Lock Preferences & WebAuthn Platform Biometrics (Touch ID / Face ID)
+import { Capacitor } from '@capacitor/core';
+import { NativeBiometric } from '@capgo/capacitor-native-biometric';
+
+// Device-local Screen Lock, Auto-Lock Preferences & Dual Native Face ID / WebAuthn Biometrics
 
 const LOCK_SETTINGS_KEY = 'livelikeamonk.lock_settings.v1';
 const LOCK_STATE_KEY = 'livelikeamonk.screen_locked.v1';
@@ -6,8 +9,12 @@ const BIOMETRIC_CRED_KEY = 'livelikeamonk.biometric_cred.v1';
 
 export const DEFAULT_LOCK_SETTINGS = {
   timeoutMinutes: 15, // 1, 2, 5, 10, 15, 30, or 0 (Off)
-  lockOnTabHide: false, // Recommended on iPhone Home Screen PWA so reopening prompts Face ID
+  lockOnTabHide: false, // Recommended on iPhone so reopening always prompts Face ID
 };
+
+export const isNativeApp = () => Capacitor.isNativePlatform();
+export const isNativeIos = () =>
+  Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'ios';
 
 function bufferToBase64Url(buffer) {
   const bytes = new Uint8Array(buffer);
@@ -30,6 +37,7 @@ function base64UrlToUint8Array(base64Url) {
 }
 
 export function getBiometricLabel() {
+  if (isNativeIos()) return 'Face ID';
   if (typeof navigator === 'undefined') return 'Device Biometrics';
   const ua = navigator.userAgent || '';
   if (/iPhone|iPad/i.test(ua)) return 'Face ID / Touch ID';
@@ -85,6 +93,10 @@ export function setPersistedScreenLocked(locked) {
 
 export async function isPlatformBiometricSupported() {
   try {
+    if (Capacitor.isNativePlatform()) {
+      const res = await NativeBiometric.isAvailable();
+      return Boolean(res?.isAvailable);
+    }
     if (
       typeof window === 'undefined' ||
       !window.isSecureContext ||
@@ -105,6 +117,10 @@ export function getSavedBiometricCredential(userId) {
     const parsed = JSON.parse(raw);
     if (!parsed?.credentialId) return null;
     if (userId && parsed.userId && parsed.userId !== userId) return null;
+    if (parsed.mode === 'native') {
+      return Capacitor.isNativePlatform() ? parsed : null;
+    }
+    if (Capacitor.isNativePlatform()) return null;
     if (parsed.rpId && parsed.rpId !== window.location.hostname) return null;
     return parsed;
   } catch {
@@ -123,7 +139,26 @@ export function removeSavedBiometricCredential() {
 export async function registerDeviceBiometric(user) {
   const supported = await isPlatformBiometricSupported();
   if (!supported) {
-    throw new Error('Face ID / Touch ID is not available in this browser context.');
+    throw new Error('Face ID / Touch ID is not available on this device.');
+  }
+
+  if (Capacitor.isNativePlatform()) {
+    await NativeBiometric.verifyIdentity({
+      reason: 'Enable Face ID to unlock LiveLikeAMonk',
+      title: 'Enable Face ID',
+      useFallback: true,
+    });
+
+    const saved = {
+      mode: 'native',
+      credentialId: 'native-biometric',
+      userId: user.id,
+      email: user.email,
+      rpId: 'native',
+      createdAt: new Date().toISOString(),
+    };
+    localStorage.setItem(BIOMETRIC_CRED_KEY, JSON.stringify(saved));
+    return saved;
   }
 
   const challenge = new Uint8Array(32);
@@ -164,6 +199,7 @@ export async function registerDeviceBiometric(user) {
   }
 
   const saved = {
+    mode: 'webauthn',
     credentialId: bufferToBase64Url(credential.rawId),
     userId: user.id,
     email: user.email,
@@ -179,6 +215,15 @@ export async function verifyDeviceBiometric(userId) {
   const saved = getSavedBiometricCredential(userId);
   if (!saved) {
     throw new Error('Face ID / Touch ID is not enabled on this device yet.');
+  }
+
+  if (Capacitor.isNativePlatform()) {
+    await NativeBiometric.verifyIdentity({
+      reason: 'Unlock LiveLikeAMonk',
+      title: 'LiveLikeAMonk',
+      useFallback: true,
+    });
+    return true;
   }
 
   const challenge = new Uint8Array(32);

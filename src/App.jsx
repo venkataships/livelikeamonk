@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { App as CapApp } from '@capacitor/app';
 import {
   Flame,
   LayoutDashboard,
@@ -16,6 +17,8 @@ import {
   RefreshCw,
   Fingerprint,
   Lock,
+  LayoutGrid,
+  X,
 } from 'lucide-react';
 import AuthVaultGate from './components/AuthVaultGate';
 import VaultLockScreen from './components/VaultLockScreen';
@@ -33,11 +36,13 @@ import { applyTheme, loadTheme, saveTheme } from './lib/theme';
 import { getLocalDateStr } from './lib/lifeAnalytics';
 import {
   getSavedBiometricCredential,
+  isNativeApp,
   isPersistedScreenLocked,
   loadLockSettings,
   saveLockSettings,
   setPersistedScreenLocked,
 } from './lib/screenLock';
+import { syncNativeStatusBar, triggerLightHaptic } from './lib/nativeReminders';
 import {
   STARTER_CHORES,
   STARTER_HOBBIES,
@@ -74,6 +79,13 @@ function SanctuaryShell({ session, aalInfo, signOut }) {
   const [activeTab, setActiveTab] = useState('today');
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [biometricModalOpen, setBiometricModalOpen] = useState(false);
+  const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
+
+  const selectTab = useCallback((tabId) => {
+    triggerLightHaptic();
+    setActiveTab(tabId);
+    setMobileMoreOpen(false);
+  }, []);
 
   // Screen Lock & WebAuthn Touch ID / Face ID state
   const [lockSettings, setLockSettings] = useState(() => loadLockSettings());
@@ -163,6 +175,23 @@ function SanctuaryShell({ session, aalInfo, signOut }) {
     document.addEventListener('visibilitychange', handleVisibilityChange);
     const intervalId = setInterval(checkIdle, 15000);
 
+    let appStateHandle = null;
+    if (isNativeApp()) {
+      CapApp.addListener('appStateChange', ({ isActive }) => {
+        if (!isActive) {
+          if (lockSettings.lockOnTabHide) {
+            triggerScreenLock('Locked automatically when leaving LiveLikeAMonk.');
+          }
+        } else {
+          checkIdle();
+        }
+      })
+        .then((handle) => {
+          appStateHandle = handle;
+        })
+        .catch(() => {});
+    }
+
     return () => {
       window.removeEventListener('mousemove', recordActivity);
       window.removeEventListener('mousedown', recordActivity);
@@ -171,6 +200,9 @@ function SanctuaryShell({ session, aalInfo, signOut }) {
       window.removeEventListener('keydown', handleKeyDown);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       clearInterval(intervalId);
+      if (appStateHandle && typeof appStateHandle.remove === 'function') {
+        appStateHandle.remove();
+      }
     };
   }, [isScreenLocked, lockSettings.timeoutMinutes, lockSettings.lockOnTabHide, triggerScreenLock]);
 
@@ -197,6 +229,7 @@ function SanctuaryShell({ session, aalInfo, signOut }) {
 
   useEffect(() => {
     applyTheme(theme);
+    syncNativeStatusBar(theme);
   }, [theme]);
 
   const fetchAllData = useCallback(async () => {
@@ -610,11 +643,13 @@ function SanctuaryShell({ session, aalInfo, signOut }) {
     );
   }
 
+  const moreTabActive = ['mindfulness', 'chores', 'joy'].includes(activeTab);
+
   return (
     <div className="min-h-screen bg-[#09090b] text-zinc-100">
       {/* Top Sticky Bar */}
       <header className="sticky top-0 z-30 border-b border-zinc-800/80 bg-[#09090b]/90 backdrop-blur-md">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 pt-safe pb-3 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400">
               <Flame className="h-4 w-4" />
@@ -691,8 +726,8 @@ function SanctuaryShell({ session, aalInfo, signOut }) {
           </div>
         </div>
 
-        {/* Navigation Tabs */}
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 pb-2.5 flex items-center gap-1.5 overflow-x-auto">
+        {/* Desktop Navigation Tabs */}
+        <div className="hidden md:flex mx-auto max-w-7xl px-4 sm:px-6 pb-2.5 items-center gap-1.5 overflow-x-auto">
           {TABS.map((tab) => {
             const Icon = tab.icon;
             const active = activeTab === tab.id;
@@ -700,7 +735,7 @@ function SanctuaryShell({ session, aalInfo, signOut }) {
               <button
                 key={tab.id}
                 type="button"
-                onClick={() => setActiveTab(tab.id)}
+                onClick={() => selectTab(tab.id)}
                 className={`shrink-0 inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-medium transition ${
                   active
                     ? 'bg-emerald-500 text-zinc-950 font-semibold shadow-sm'
@@ -716,7 +751,7 @@ function SanctuaryShell({ session, aalInfo, signOut }) {
       </header>
 
       {/* Main Content */}
-      <main className="mx-auto max-w-7xl px-4 sm:px-6 py-6">
+      <main className="mx-auto max-w-7xl px-4 sm:px-6 pt-6 pb-24 md:pb-8">
         {errorBanner && (
           <div className="mb-4 rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-200">
             {errorBanner}
@@ -841,6 +876,127 @@ function SanctuaryShell({ session, aalInfo, signOut }) {
           onClose={() => setBiometricModalOpen(false)}
         />
       )}
+
+      {/* Mobile "More" Bottom Sheet */}
+      {mobileMoreOpen && (
+        <div
+          className="md:hidden fixed inset-0 z-40 flex items-end bg-black/75"
+          onClick={() => setMobileMoreOpen(false)}
+        >
+          <div
+            className="w-full rounded-t-3xl border-t border-zinc-800 bg-zinc-950 p-5 pb-safe space-y-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between pb-1">
+              <span className="text-sm font-bold text-zinc-100">More Sanctuary Pillars</span>
+              <button
+                type="button"
+                onClick={() => setMobileMoreOpen(false)}
+                className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 gap-2">
+              {[
+                { id: 'mindfulness', label: 'Mind & Impulses', icon: Wind, sub: 'Journal, HALT & Urge Surfing' },
+                { id: 'chores', label: 'Calm Chores', icon: Home, sub: '10-Min Tidy Sprint & Upkeep' },
+                { id: 'joy', label: 'Joy & Hobbies', icon: HeartHandshake, sub: '5-Min / 30-Min / Weekend Menu' },
+              ].map((item) => {
+                const Icon = item.icon;
+                const active = activeTab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => selectTab(item.id)}
+                    className={`flex items-center gap-3 rounded-2xl border p-3.5 text-left transition ${
+                      active
+                        ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-200'
+                        : 'border-zinc-800 bg-zinc-900/60 text-zinc-200'
+                    }`}
+                  >
+                    <Icon className={`h-5 w-5 ${active ? 'text-emerald-400' : 'text-zinc-400'}`} />
+                    <div>
+                      <div className="text-xs font-semibold">{item.label}</div>
+                      <div className="text-[11px] text-zinc-400">{item.sub}</div>
+                    </div>
+                  </button>
+                );
+              })}
+
+              <div className="grid grid-cols-2 gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerLightHaptic();
+                    setMobileMoreOpen(false);
+                    setBiometricModalOpen(true);
+                  }}
+                  className="flex items-center justify-center gap-2 rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2.5 text-xs font-medium text-zinc-200"
+                >
+                  <Fingerprint className="h-4 w-4 text-emerald-400" />
+                  <span>Face ID &amp; Reminders</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerLightHaptic();
+                    setMobileMoreOpen(false);
+                    setSettingsOpen(true);
+                  }}
+                  className="flex items-center justify-center gap-2 rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2.5 text-xs font-medium text-zinc-200"
+                >
+                  <SlidersHorizontal className="h-4 w-4 text-sky-400" />
+                  <span>Targets</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Mobile Native-Style Bottom Tab Bar */}
+      <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 border-t border-zinc-800/80 bg-[#09090b]/90 backdrop-blur-lg pb-safe">
+        <div className="grid grid-cols-5 px-2 pt-1.5">
+          {[
+            { id: 'today', label: 'Today', icon: LayoutDashboard },
+            { id: 'workouts', label: 'Workouts', icon: Dumbbell },
+            { id: 'nutrition', label: 'Nutrition', icon: Utensils },
+            { id: 'coach', label: 'Coach', icon: Sparkles },
+          ].map((item) => {
+            const Icon = item.icon;
+            const active = activeTab === item.id && !mobileMoreOpen;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => selectTab(item.id)}
+                className={`flex flex-col items-center justify-center gap-1 py-1 text-[10px] font-medium transition ${
+                  active ? 'text-emerald-400' : 'text-zinc-400'
+                }`}
+              >
+                <Icon className="h-5 w-5" />
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            onClick={() => {
+              triggerLightHaptic();
+              setMobileMoreOpen((v) => !v);
+            }}
+            className={`flex flex-col items-center justify-center gap-1 py-1 text-[10px] font-medium transition ${
+              moreTabActive || mobileMoreOpen ? 'text-emerald-400' : 'text-zinc-400'
+            }`}
+          >
+            <LayoutGrid className="h-5 w-5" />
+            <span>More</span>
+          </button>
+        </div>
+      </nav>
     </div>
   );
 }

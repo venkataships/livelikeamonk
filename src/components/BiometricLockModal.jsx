@@ -9,15 +9,22 @@ import {
   CheckCircle2,
   AlertCircle,
   Trash2,
+  Bell,
 } from 'lucide-react';
 import {
   getBiometricLabel,
   getSavedBiometricCredential,
+  isNativeApp,
   isPlatformBiometricSupported,
   registerDeviceBiometric,
   removeSavedBiometricCredential,
   verifyDeviceBiometric,
 } from '../lib/screenLock';
+import {
+  loadReminderSettings,
+  saveAndScheduleReminders,
+  sendTestNotification,
+} from '../lib/nativeReminders';
 
 const TIMEOUT_OPTIONS = [
   { value: 0, label: 'Off (Never auto-lock)' },
@@ -42,9 +49,51 @@ export default function BiometricLockModal({
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
+  const [reminders, setReminders] = useState(() => loadReminderSettings());
+  const [savingReminders, setSavingReminders] = useState(false);
+  const nativeMode = isNativeApp();
 
   const biometricLabel = getBiometricLabel();
   const isMobileFace = /Face/i.test(biometricLabel);
+
+  const formatTimeVal = (h, m) =>
+    `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+
+  const handleToggleOrTimeReminder = async (key, patch) => {
+    const next = {
+      ...reminders,
+      [key]: { ...reminders[key], ...patch },
+    };
+    setReminders(next);
+    setError('');
+    setNotice('');
+    setSavingReminders(true);
+    try {
+      const res = await saveAndScheduleReminders(next);
+      if (res.native) {
+        setNotice(
+          res.scheduledCount > 0
+            ? `Scheduled ${res.scheduledCount} daily iPhone reminder${res.scheduledCount === 1 ? '' : 's'}!`
+            : 'Daily iPhone reminders paused.'
+        );
+      }
+    } catch (err) {
+      setError(err?.message || 'Could not update reminders.');
+    } finally {
+      setSavingReminders(false);
+    }
+  };
+
+  const handleTestNotification = async () => {
+    setError('');
+    setNotice('');
+    try {
+      await sendTestNotification();
+      setNotice('Test notification scheduled — watch your banner in 3 seconds!');
+    } catch (err) {
+      setError(err?.message || 'Could not send test notification.');
+    }
+  };
 
   useEffect(() => {
     let mounted = true;
@@ -284,21 +333,88 @@ export default function BiometricLockModal({
             <span className="text-zinc-300 leading-relaxed">
               <strong>Lock immediately when switching apps / hiding tab</strong>
               <span className="block text-[11px] text-zinc-500">
-                Recommended on iPhone Home Screen so reopening LiveLikeAMonk always prompts Face ID.
+                Recommended on iPhone so reopening LiveLikeAMonk always prompts Face ID.
               </span>
             </span>
           </label>
         </div>
 
+        {/* iPhone Daily Reminders (Local Notifications) */}
+        <div className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-4 space-y-3 text-xs">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 font-semibold text-zinc-100">
+              <Bell className="h-3.5 w-3.5 text-amber-400" />
+              <span>iPhone Daily Reminders (Local Notifications)</span>
+            </div>
+            {nativeMode && (
+              <button
+                type="button"
+                onClick={handleTestNotification}
+                className="rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-[11px] text-zinc-200 hover:bg-zinc-800"
+              >
+                Test Notification (3s)
+              </button>
+            )}
+          </div>
+
+          {!nativeMode && (
+            <div className="rounded-lg border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-200">
+              Native iPhone app feature — once opened from Xcode on your iPhone, toggle daily Face
+              ID + scheduled reminders right here.
+            </div>
+          )}
+
+          <div className="space-y-2.5">
+            {[
+              { key: 'morning', label: 'Morning Check-In & Sunlight' },
+              { key: 'workout', label: 'Never Miss Twice Workout Nudge' },
+              { key: 'bedtime', label: 'Charge Phone Outside Bedroom' },
+            ].map((item) => {
+              const cfg = reminders[item.key];
+              return (
+                <div
+                  key={item.key}
+                  className="flex items-center justify-between gap-2 rounded-lg border border-zinc-800/70 bg-zinc-950/50 px-3 py-2"
+                >
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      disabled={savingReminders}
+                      checked={Boolean(cfg.enabled)}
+                      onChange={(e) =>
+                        handleToggleOrTimeReminder(item.key, { enabled: e.target.checked })
+                      }
+                      className="rounded"
+                    />
+                    <span className="text-zinc-200 font-medium">{item.label}</span>
+                  </label>
+                  <input
+                    type="time"
+                    disabled={savingReminders}
+                    value={formatTimeVal(cfg.hour, cfg.minute)}
+                    onChange={(e) => {
+                      const [h, m] = e.target.value.split(':').map(Number);
+                      if (Number.isFinite(h) && Number.isFinite(m)) {
+                        handleToggleOrTimeReminder(item.key, { hour: h, minute: m });
+                      }
+                    }}
+                    className="rounded-lg border border-zinc-800 bg-zinc-900 px-2 py-1 text-[11px] tabular-nums text-zinc-100"
+                  />
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
         <div className="rounded-xl border border-sky-500/25 bg-sky-500/10 p-3.5 text-[11px] text-sky-200 flex items-start gap-2.5">
           <Smartphone className="h-4 w-4 text-sky-400 shrink-0 mt-0.5" />
           <div className="space-y-1">
-            <p className="font-semibold">Phone Home Screen + Face ID Setup (1-Time):</p>
+            <p className="font-semibold">Native iPhone App &amp; Home Screen Setup:</p>
             <p className="text-sky-200/85 leading-relaxed">
-              Open this URL in <strong>Safari</strong> → tap <strong>Share → Add to Home Screen</strong>.
-              Launch the new <strong>LiveLikeAMonk</strong> icon from your Home Screen, sign in{' '}
-              <strong>once</strong>, then open this Biometrics menu inside the Home Screen app to
-              enable <strong>Face ID</strong> (iOS keeps Home Screen app storage separate from Safari).
+              In the native Xcode iPhone app, <strong>Face ID</strong> auto-prompts on launch and
+              supports local daily reminders. On Safari Web, tap{' '}
+              <strong>Share → Add to Home Screen</strong>, sign in once inside the Home Screen
+              icon, and enable Face ID here.
             </p>
           </div>
         </div>

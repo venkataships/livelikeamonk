@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Flame,
   Lock,
@@ -13,6 +13,7 @@ import { verifyOwnerPassword } from '../lib/supabase';
 import {
   getBiometricLabel,
   getSavedBiometricCredential,
+  isNativeApp,
   isPlatformBiometricSupported,
   verifyDeviceBiometric,
 } from '../lib/screenLock';
@@ -29,6 +30,7 @@ export default function VaultLockScreen({
   const [busy, setBusy] = useState(false);
   const [biometricBusy, setBiometricBusy] = useState(false);
   const [error, setError] = useState('');
+  const autoPromptedRef = useRef(false);
 
   const biometricLabel = getBiometricLabel();
   const isMobileFace = /Face/i.test(biometricLabel);
@@ -48,7 +50,7 @@ export default function VaultLockScreen({
     };
   }, [user?.id]);
 
-  const handleBiometricUnlock = async () => {
+  const handleBiometricUnlock = useCallback(async () => {
     setError('');
     setBiometricBusy(true);
     try {
@@ -67,7 +69,15 @@ export default function VaultLockScreen({
     } finally {
       setBiometricBusy(false);
     }
-  };
+  }, [user?.id, biometricLabel, onUnlock]);
+
+  // On native iOS app, auto-prompt Face ID immediately once enrolled state is detected
+  useEffect(() => {
+    if (isNativeApp() && hasBiometricEnrolled && !autoPromptedRef.current) {
+      autoPromptedRef.current = true;
+      handleBiometricUnlock();
+    }
+  }, [hasBiometricEnrolled, handleBiometricUnlock]);
 
   const handlePasswordUnlock = async (e) => {
     e.preventDefault();

@@ -31,3 +31,20 @@ A ready-to-run workflow is included at `.github/workflows/deploy.yml`:
    - `VITE_SUPABASE_PUBLISHABLE_KEY`: `sb_publishable_dzClPc1Qe24G0Zpo0nRVAg_TG__ERMy`
 3. In GitHub **Settings → Pages**, set **Source** to **GitHub Actions**.
 4. In [Supabase Auth URL Configuration](https://supabase.com/dashboard/project/ucrbocknokusjjayrgpf/auth/url-configuration), add `https://<your-username>.github.io/<your-repo>/` under **Redirect URLs**.
+
+## iPhone Native App (Capacitor 8 SPM + Free Apple ID in Xcode)
+This project includes a native iOS wrapper at `ios/App/App.xcodeproj` using **Swift Package Manager (no CocoaPods needed)** with native **Face ID** auto-prompt on launch, **Local Notifications** (morning check-in, workout nudge, bedtime phone-out-of-bedroom reminder), **Haptics**, and an iOS mobile bottom tab bar.
+
+1. Install **Xcode** from the Mac App Store (open it once to accept the license and install the iOS Simulator/platform).
+2. Sync the latest web build into the iOS project:
+   ```bash
+   npm run ios:sync
+   npm run ios:open
+   ```
+3. In Xcode:
+   - Select **App** in the left sidebar → **Signing & Capabilities** → check **Automatically manage signing**.
+   - Choose your **Personal Team** (your Free Apple ID under **Xcode → Settings → Accounts**).
+   - Ensure **Bundle Identifier** is unique (default: `com.venkataships.livelikeamonk`).
+4. Plug in your iPhone via USB (enable **Settings → Privacy & Security → Developer Mode** on iPhone if prompted), pick your iPhone at the top of Xcode, and click **▶ Run** (`⌘R`).
+5. On your iPhone, open **Settings → General → VPN & Device Management**, tap your Apple ID under Developer App, and tap **Trust**.
+6. *(Note on Free Apple ID)*: Personal Team sideloaded apps expire every **7 days** (just plug in and tap **▶ Run** in Xcode once a week to renew; your Supabase data stays safe in Postgres). HealthKit & remote Push entitlements require a paid \$99/yr Apple Developer account.
