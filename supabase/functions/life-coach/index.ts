@@ -379,6 +379,7 @@ Deno.serve(async (req: Request) => {
                 },
                 intensity: { type: 'integer' },
                 outcome: { type: 'string', enum: ['surfed', 'healthy_swap', 'acted'] },
+                occurred_time: { type: ['string', 'null'] },
                 duration_minutes: { type: ['integer', 'null'] },
                 tomorrow_fix: { type: 'string' },
               },
@@ -439,9 +440,9 @@ Your job:
 1. Extract ONLY facts explicitly stated or clearly implied by the "Latest user note". Leave every unmentioned checkin_patch field as null, and empty arrays [] for categories not mentioned. NEVER fabricate unmentioned numbers or activities, and NEVER re-extract meals, workouts, impulses, joy activities, or additive deltas already logged in earlier turns of the thread.
 2. Field rules:
    - wake_time: 24-hour "HH:MM" (e.g. "07:15").
-   - morning_phone_minutes: ONLY for phone scrolling in bed right after waking (0 if they say phone-free morning).
+   - morning_phone_minutes: ONLY for phone scrolling in bed right after waking (0 if they say phone-free morning). Keep morning phone scrolling ONLY in checkin_patch.morning_phone_minutes — do NOT create a duplicate "morning_phone" entry in impulses when morning_phone_minutes is set.
    - screen_time_minutes: ONLY for total overall daily screen time (e.g. "2h 15m screen time" -> 135).
-   - energy_level, mood_score, sleep_quality (1=very low, 5=great); soreness_level (1=fresh, 5=very sore). Infer mood/energy gently when they clearly describe feelings (e.g. "feeling great and energized" -> energy 4-5, mood 4-5; "sluggish and stressed" -> energy 2, mood 2).
+   - energy_level, mood_score, sleep_quality (1=very low, 5=great); soreness_level (1=fresh, 5=very sore). Gently infer mood_score and energy_level (1–5) whenever the user expresses an emotional or productivity state (e.g. "felt unproductive / frustrated / down / sluggish" -> mood_score 2, energy_level 2 or 3; "okay / neutral" -> 3; "calm / focused / good" -> 4; "energized / amazing" -> 5). Leave null only if no feeling, energy, or productivity state is hinted at all.
    - water_oz_delta: ADDITIVE ounces consumed in this note (1 glass ~= 8 oz, 1 bottle ~= 16-24 oz).
    - steps_delta: ADDITIVE steps (e.g. 10-min walk ~= 1000 steps, 20-min walk ~= 2000 steps). Use steps_total ONLY if they explicitly state their full-day total.
    - mindfulness_minutes_delta: ADDITIVE meditation/breathing/silence minutes.
@@ -449,7 +450,7 @@ Your job:
    - journal_snippet: Brief 1-sentence reflection ONLY if they shared meaningful feelings, thoughts, or life context (otherwise null).
    - meals: Estimate realistic macros (protein_g, calories, fiber_g, veggie_servings, quality_tag, meal_slot based on description or localTime).
    - workouts: ONLY log if they actually completed exercise/training (NOT just planning to).
-   - impulses: Log slips, cravings, doomscrolling loops, or urges surfed.
+   - impulses: Log non-morning-phone slips, cravings, doomscrolling loops, work distractions (like trading), or urges surfed. Set occurred_time to the approximate 24-hour "HH:MM" when the event actually happened (e.g. "09:30" for morning trading, "14:00" for afternoon, "23:30" for late night), or null if unknown — NOT the current localTime unless it just happened right now.
    - joy_activities: Log restorative hobbies, reading, music, social time, or nature walks done for joy.
    - dopamine_habits_to_add: Include any of the 30 valid habit IDs clearly performed today (healing, neutral, or drains like reels_tiktok_3h, midnight_doomscroll, notifications_3m, late_coffee, physical_book, walk_no_headphones, cook_whole_meals, phone_other_room, silence_15m, etc.).
 3. warm_reply: One short, warm, grounded sentence (<= 20 words) acknowledging what was logged.
@@ -622,20 +623,32 @@ ${noteText}
       const impulses = Array.isArray(parsed.impulses)
         ? parsed.impulses
             .filter((i): i is Record<string, unknown> => Boolean(i) && typeof i === 'object')
-            .map((i) => ({
-              impulse_type: VALID_IMPULSE_TYPES.has(String(i.impulse_type))
-                ? String(i.impulse_type)
-                : 'other',
-              description: String(i.description || '').trim().slice(0, 260),
-              halt_trigger: VALID_HALT.has(String(i.halt_trigger))
-                ? String(i.halt_trigger)
-                : 'autopilot',
-              intensity: clampInt(i.intensity, 1, 5) ?? 3,
-              outcome: VALID_OUTCOMES.has(String(i.outcome)) ? String(i.outcome) : 'acted',
-              duration_minutes: clampInt(i.duration_minutes, 0, 600),
-              tomorrow_fix: String(i.tomorrow_fix || '').trim().slice(0, 240),
-            }))
-            .filter((i) => i.description.length > 0)
+            .map((i) => {
+              const rawTime = cleanStr(i.occurred_time, 10);
+              const occurred_time =
+                rawTime && /^\d{1,2}:\d{2}$/.test(rawTime) ? rawTime.padStart(5, '0') : '';
+              return {
+                impulse_type: VALID_IMPULSE_TYPES.has(String(i.impulse_type))
+                  ? String(i.impulse_type)
+                  : 'other',
+                description: String(i.description || '').trim().slice(0, 260),
+                halt_trigger: VALID_HALT.has(String(i.halt_trigger))
+                  ? String(i.halt_trigger)
+                  : 'autopilot',
+                intensity: clampInt(i.intensity, 1, 5) ?? 3,
+                outcome: VALID_OUTCOMES.has(String(i.outcome)) ? String(i.outcome) : 'acted',
+                occurred_time,
+                duration_minutes: clampInt(i.duration_minutes, 0, 600),
+                tomorrow_fix: String(i.tomorrow_fix || '').trim().slice(0, 240),
+              };
+            })
+            .filter((i) => {
+              if (i.description.length === 0) return false;
+              if (i.impulse_type === 'morning_phone' && checkin_patch.morning_phone_minutes !== null) {
+                return false;
+              }
+              return true;
+            })
         : [];
 
       const joy_activities = Array.isArray(parsed.joy_activities)

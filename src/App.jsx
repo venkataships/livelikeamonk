@@ -869,7 +869,7 @@ function SanctuaryShell({ session, aalInfo, signOut }) {
     for (const imp of parsed?.impulses || []) {
       await handleAddImpulseLog({
         log_date: todayStr,
-        occurred_time: localTime || '',
+        occurred_time: imp.occurred_time || '',
         swap_action: '',
         takeaway: '',
         ...imp,
