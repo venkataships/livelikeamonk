@@ -46,6 +46,7 @@ import {
   formatShortDate,
   shiftDateStr,
 } from '../lib/lifeAnalytics';
+import DopamineClarityCard from './DopamineClarityCard';
 
 const RATING_PILLS = [1, 2, 3, 4, 5];
 
@@ -141,6 +142,7 @@ export default function TodayHub({
     water_oz: 0,
     sunlight_done: false,
     win_of_day: '',
+    dopamine_habits: [],
   });
   const [saving, setSaving] = useState(false);
   const [gratitudeSaved, setGratitudeSaved] = useState(false);
@@ -204,6 +206,9 @@ export default function TodayHub({
         water_oz: Number(todayCheckin.water_oz || 0),
         sunlight_done: Boolean(todayCheckin.sunlight_done),
         win_of_day: todayCheckin.win_of_day || '',
+        dopamine_habits: Array.isArray(todayCheckin.dopamine_habits)
+          ? todayCheckin.dopamine_habits
+          : [],
       });
       if (st !== '') {
         setScreenHoursInput(String(Math.floor(st / 60)));
@@ -231,6 +236,7 @@ export default function TodayHub({
         water_oz: 0,
         sunlight_done: false,
         win_of_day: '',
+        dopamine_habits: [],
       });
       setScreenHoursInput('');
       setScreenMinsInput('');
@@ -361,10 +367,19 @@ export default function TodayHub({
         water_oz: Math.max(0, Number(next.water_oz || 0)),
         sunlight_done: Boolean(next.sunlight_done),
         win_of_day: next.win_of_day || '',
+        dopamine_habits: Array.isArray(next.dopamine_habits) ? next.dopamine_habits : [],
       });
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleToggleDopamineHabit = async (habitId) => {
+    const current = Array.isArray(draft.dopamine_habits) ? draft.dopamine_habits : [];
+    const next = current.includes(habitId)
+      ? current.filter((id) => id !== habitId)
+      : [...current, habitId];
+    await quickPatch({ dopamine_habits: next });
   };
 
   const handleSaveGratitude = async () => {
@@ -964,6 +979,18 @@ export default function TodayHub({
       {/* ================================================================= */}
       {/* LAYER 3: CLEAN COLLAPSIBLE ACCORDIONS (Zero Visual Clutter)       */}
       {/* ================================================================= */}
+
+      {/* Daily Dopamine Clarity Score + 1-Tap Habit Logger */}
+      <DopamineClarityCard
+        todayStr={todayStr}
+        todayCheckin={todayCheckin}
+        manualIds={draft.dopamine_habits}
+        workedOutToday={queueState.workedOutToday}
+        checkins={checkins}
+        workoutLogs={workoutLogs}
+        saving={saving}
+        onToggleHabit={handleToggleDopamineHabit}
+      />
 
       {/* Accordion 1: Overall Phone Usage / Daily Screen Time */}
       <section className="rounded-2xl border border-zinc-800/60 bg-zinc-950/75 overflow-hidden">
