@@ -34,6 +34,7 @@ import ProfileSettingsModal from './components/ProfileSettingsModal';
 import { supabase } from './lib/supabase';
 import { applyTheme, loadTheme, saveTheme } from './lib/theme';
 import { getLocalDateStr } from './lib/lifeAnalytics';
+import { DOPAMINE_HABIT_MAP } from './lib/dopamineHabits';
 import {
   getSavedBiometricCredential,
   isNativeApp,
@@ -763,6 +764,127 @@ function SanctuaryShell({ session, aalInfo, signOut }) {
     setActiveTab('coach');
   };
 
+  const handleApplyQuickLog = async (parsed, localTime) => {
+    const existingCheckin = checkins.find((c) => c.log_date === todayStr) || null;
+    const patch = parsed?.checkin_patch || {};
+    const dopamineToAdd = Array.isArray(parsed?.dopamine_habits_to_add)
+      ? parsed.dopamine_habits_to_add
+      : [];
+
+    const checkinUpdate = {};
+    const appliedItems = [];
+
+    const directFields = [
+      ['wake_time', (v) => `Woke up ${v}`],
+      ['morning_phone_minutes', (v) => (Number(v) === 0 ? 'Phone-free morning' : `Morning phone ${v}m`)],
+      ['sunlight_done', (v) => (v ? 'Morning sunlight' : null)],
+      ['sleep_hours', (v) => `${v}h sleep`],
+      ['sleep_quality', (v) => `Sleep ${v}/5`],
+      ['energy_level', (v) => `Energy ${v}/5`],
+      ['soreness_level', (v) => `Soreness ${v}/5`],
+      ['mood_score', (v) => `Mood ${v}/5`],
+      ['bodyweight_lbs', (v) => `${v} lbs`],
+      ['waist_inches', (v) => `${v}" waist`],
+      ['screen_time_minutes', (v) => `Screen time ${v}m`],
+      ['phone_pickups', (v) => `${v} pickups`],
+      ['gratitude_note', () => 'Gratitude note'],
+      ['win_of_day', () => 'Win of the day'],
+    ];
+
+    for (const [key, formatter] of directFields) {
+      const val = patch[key];
+      if (val !== null && val !== undefined && val !== '') {
+        checkinUpdate[key] = val;
+        const label = formatter(val);
+        if (label) appliedItems.push(label);
+      }
+    }
+
+    if (patch.water_oz_delta !== null && patch.water_oz_delta !== undefined) {
+      const delta = Math.max(0, Number(patch.water_oz_delta) || 0);
+      if (delta > 0) {
+        checkinUpdate.water_oz = (Number(existingCheckin?.water_oz) || 0) + delta;
+        appliedItems.push(`+${delta} oz water`);
+      }
+    }
+
+    if (patch.steps_total !== null && patch.steps_total !== undefined) {
+      checkinUpdate.steps = Math.max(0, Number(patch.steps_total) || 0);
+      appliedItems.push(`${checkinUpdate.steps.toLocaleString()} steps`);
+    } else if (patch.steps_delta !== null && patch.steps_delta !== undefined) {
+      const delta = Math.max(0, Number(patch.steps_delta) || 0);
+      if (delta > 0) {
+        checkinUpdate.steps = (Number(existingCheckin?.steps) || 0) + delta;
+        appliedItems.push(`+${delta.toLocaleString()} steps`);
+      }
+    }
+
+    if (patch.mindfulness_minutes_delta !== null && patch.mindfulness_minutes_delta !== undefined) {
+      const delta = Math.max(0, Number(patch.mindfulness_minutes_delta) || 0);
+      if (delta > 0) {
+        checkinUpdate.mindfulness_minutes =
+          (Number(existingCheckin?.mindfulness_minutes) || 0) + delta;
+        appliedItems.push(`+${delta}m mindfulness`);
+      }
+    }
+
+    if (patch.journal_snippet) {
+      const stamp = localTime ? `[${localTime}] ` : '';
+      const entryLine = `${stamp}${patch.journal_snippet}`;
+      checkinUpdate.journal_entry = existingCheckin?.journal_entry
+        ? `${existingCheckin.journal_entry}\n${entryLine}`
+        : entryLine;
+      appliedItems.push('Journal note');
+    }
+
+    if (dopamineToAdd.length > 0) {
+      const existingHabits = Array.isArray(existingCheckin?.dopamine_habits)
+        ? existingCheckin.dopamine_habits
+        : [];
+      const mergedHabits = Array.from(new Set([...existingHabits, ...dopamineToAdd]));
+      if (mergedHabits.length !== existingHabits.length) {
+        checkinUpdate.dopamine_habits = mergedHabits;
+        for (const id of dopamineToAdd) {
+          if (!existingHabits.includes(id)) {
+            appliedItems.push(DOPAMINE_HABIT_MAP[id]?.label || id);
+          }
+        }
+      }
+    }
+
+    if (Object.keys(checkinUpdate).length > 0) {
+      await handleSaveCheckin({ log_date: todayStr, ...checkinUpdate });
+    }
+
+    for (const m of parsed?.meals || []) {
+      await handleAddMeal({ meal_date: todayStr, ...m });
+      appliedItems.push(`Meal: ${m.description} (${m.protein_g}g P)`);
+    }
+
+    for (const w of parsed?.workouts || []) {
+      await handleSaveWorkoutLog({ workout_date: todayStr, exercises: [], ...w });
+      appliedItems.push(`Workout: ${w.title}`);
+    }
+
+    for (const imp of parsed?.impulses || []) {
+      await handleAddImpulseLog({
+        log_date: todayStr,
+        occurred_time: localTime || '',
+        swap_action: '',
+        takeaway: '',
+        ...imp,
+      });
+      appliedItems.push(`Mindfulness: ${imp.description}`);
+    }
+
+    for (const j of parsed?.joy_activities || []) {
+      await handleLogJoySession({ hobby: null, log_date: todayStr, ...j });
+      appliedItems.push(`Joy: ${j.activity}`);
+    }
+
+    return appliedItems;
+  };
+
   const handleResetAllLifeData = async () => {
     setErrorBanner('');
     const uid = session.user.id;
@@ -942,6 +1064,7 @@ function SanctuaryShell({ session, aalInfo, signOut }) {
 
         {activeTab === 'today' && (
           <TodayHub
+            supabase={supabase}
             todayStr={todayStr}
             profile={profile}
             checkins={checkins}
@@ -955,6 +1078,7 @@ function SanctuaryShell({ session, aalInfo, signOut }) {
             onLoadStarterBlueprint={handleLoadStarterBlueprint}
             onSaveCheckin={handleSaveCheckin}
             onAddImpulseLog={handleAddImpulseLog}
+            onApplyQuickLog={handleApplyQuickLog}
             onOpenTab={setActiveTab}
             onLaunchWorkout={launchWorkout}
             onAskCoach={askCoach}

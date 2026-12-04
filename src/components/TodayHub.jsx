@@ -47,6 +47,7 @@ import {
   shiftDateStr,
 } from '../lib/lifeAnalytics';
 import DopamineClarityCard from './DopamineClarityCard';
+import QuickLifeDumpCard from './QuickLifeDumpCard';
 
 const RATING_PILLS = [1, 2, 3, 4, 5];
 
@@ -103,6 +104,7 @@ function getTimeGreeting() {
 }
 
 export default function TodayHub({
+  supabase,
   todayStr,
   profile,
   checkins,
@@ -116,6 +118,7 @@ export default function TodayHub({
   onLoadStarterBlueprint,
   onSaveCheckin,
   onAddImpulseLog,
+  onApplyQuickLog,
   onOpenTab,
   onLaunchWorkout,
   onAskCoach,
@@ -560,6 +563,19 @@ export default function TodayHub({
             {seedingStarter ? 'Loading…' : 'Load Starter Blueprint'}
           </button>
         </div>
+      )}
+
+      {/* Quick Life Dump: Natural-Language Auto-Populate + Smart Follow-Ups */}
+      {onApplyQuickLog && (
+        <QuickLifeDumpCard
+          supabase={supabase}
+          todayStr={todayStr}
+          todayCheckin={todayCheckin}
+          workedOutToday={queueState.workedOutToday}
+          todayMeals={todayMeals}
+          todayProteinG={todayNutrition.protein_g}
+          onApplyQuickLog={onApplyQuickLog}
+        />
       )}
 
       {/* ================================================================= */}

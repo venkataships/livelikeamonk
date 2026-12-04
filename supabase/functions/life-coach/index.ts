@@ -223,6 +223,469 @@ Deno.serve(async (req: Request) => {
     }
 
     // =========================================================================
+    // ACTION: quick_log (Natural-language life dump -> structured auto-populate
+    //         + smart follow-up questions with 1-tap quick replies)
+    // =========================================================================
+    if (body?.action === 'quick_log') {
+      const noteText = String(body?.text || '').trim();
+      if (!noteText) {
+        return jsonResp({ ok: false, error: 'Write a quick note about your day first.' }, 400);
+      }
+
+      const localDate = String(body?.localDate || new Date().toISOString().slice(0, 10));
+      const localTime = String(body?.localTime || '12:00');
+      const currentState =
+        body?.currentState && typeof body.currentState === 'object' ? body.currentState : {};
+      const history = Array.isArray(body?.conversationHistory)
+        ? body.conversationHistory.slice(-6)
+        : [];
+
+      const VALID_DOPAMINE_IDS = [
+        'physical_book',
+        'walk_no_headphones',
+        'sleep_8h',
+        'morning_sunlight',
+        'silence_15m',
+        'deep_conversation',
+        'strength_movement',
+        'paper_journaling',
+        'single_tasking',
+        'time_in_nature',
+        'learn_skill',
+        'cook_whole_meals',
+        'play_instrument',
+        'mindful_breathing',
+        'phone_other_room',
+        'long_podcasts',
+        'classic_films',
+        'comfort_shows',
+        'casual_games',
+        'late_coffee',
+        'news_once',
+        'multitask_music',
+        'buying_unread_books',
+        'tabs_40_plus',
+        'notifications_3m',
+        'arguing_online',
+        'midnight_doomscroll',
+        'day_trading_betting',
+        'reels_tiktok_3h',
+        'short_clips_2x',
+      ];
+      const VALID_DOPAMINE_SET = new Set(VALID_DOPAMINE_IDS);
+
+      const quickLogSchema = {
+        type: 'object',
+        properties: {
+          checkin_patch: {
+            type: 'object',
+            properties: {
+              wake_time: { type: ['string', 'null'] },
+              morning_phone_minutes: { type: ['integer', 'null'] },
+              sunlight_done: { type: ['boolean', 'null'] },
+              sleep_hours: { type: ['number', 'null'] },
+              sleep_quality: { type: ['integer', 'null'] },
+              energy_level: { type: ['integer', 'null'] },
+              soreness_level: { type: ['integer', 'null'] },
+              mood_score: { type: ['integer', 'null'] },
+              bodyweight_lbs: { type: ['number', 'null'] },
+              waist_inches: { type: ['number', 'null'] },
+              water_oz_delta: { type: ['integer', 'null'] },
+              steps_delta: { type: ['integer', 'null'] },
+              steps_total: { type: ['integer', 'null'] },
+              screen_time_minutes: { type: ['integer', 'null'] },
+              phone_pickups: { type: ['integer', 'null'] },
+              mindfulness_minutes_delta: { type: ['integer', 'null'] },
+              gratitude_note: { type: ['string', 'null'] },
+              win_of_day: { type: ['string', 'null'] },
+              journal_snippet: { type: ['string', 'null'] },
+            },
+          },
+          dopamine_habits_to_add: {
+            type: 'array',
+            items: { type: 'string', enum: VALID_DOPAMINE_IDS },
+          },
+          meals: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                meal_slot: {
+                  type: 'string',
+                  enum: ['breakfast', 'lunch', 'dinner', 'snack', 'post_workout'],
+                },
+                description: { type: 'string' },
+                protein_g: { type: 'integer' },
+                calories: { type: 'integer' },
+                fiber_g: { type: 'integer' },
+                veggie_servings: { type: 'number' },
+                quality_tag: {
+                  type: 'string',
+                  enum: ['whole_food', 'balanced', 'treat', 'takeout'],
+                },
+              },
+              required: [
+                'meal_slot',
+                'description',
+                'protein_g',
+                'calories',
+                'fiber_g',
+                'veggie_servings',
+                'quality_tag',
+              ],
+            },
+          },
+          workouts: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                split_key: {
+                  type: 'string',
+                  enum: ['push', 'pull', 'legs', 'core', 'rescue', 'cardio', 'custom'],
+                },
+                title: { type: 'string' },
+                is_rescue: { type: 'boolean' },
+                duration_minutes: { type: 'integer' },
+                rpe: { type: ['integer', 'null'] },
+                notes: { type: 'string' },
+              },
+              required: ['split_key', 'title', 'is_rescue', 'duration_minutes', 'notes'],
+            },
+          },
+          impulses: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                impulse_type: {
+                  type: 'string',
+                  enum: [
+                    'morning_phone',
+                    'doomscrolling',
+                    'food_craving',
+                    'skip_workout',
+                    'procrastination',
+                    'sleep_drift',
+                    'impulse_spend',
+                    'late_sleep',
+                    'other',
+                  ],
+                },
+                description: { type: 'string' },
+                halt_trigger: {
+                  type: 'string',
+                  enum: ['autopilot', 'hungry', 'angry_stressed', 'lonely_bored', 'tired'],
+                },
+                intensity: { type: 'integer' },
+                outcome: { type: 'string', enum: ['surfed', 'healthy_swap', 'acted'] },
+                duration_minutes: { type: ['integer', 'null'] },
+                tomorrow_fix: { type: 'string' },
+              },
+              required: [
+                'impulse_type',
+                'description',
+                'halt_trigger',
+                'intensity',
+                'outcome',
+                'tomorrow_fix',
+              ],
+            },
+          },
+          joy_activities: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                activity: { type: 'string' },
+                duration_minutes: { type: 'integer' },
+                joy_rating: { type: 'integer' },
+                note: { type: 'string' },
+              },
+              required: ['activity', 'duration_minutes', 'joy_rating', 'note'],
+            },
+          },
+          warm_reply: { type: 'string' },
+          follow_up_questions: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                question: { type: 'string' },
+                quick_replies: {
+                  type: 'array',
+                  items: { type: 'string' },
+                },
+              },
+              required: ['question', 'quick_replies'],
+            },
+          },
+        },
+        required: [
+          'checkin_patch',
+          'dopamine_habits_to_add',
+          'meals',
+          'workouts',
+          'impulses',
+          'joy_activities',
+          'warm_reply',
+          'follow_up_questions',
+        ],
+      };
+
+      const quickLogSystemPrompt = `You are LiveLikeAMonk's calm, zero-friction daily life logger.
+The user writes quick, casual updates whenever they have a spare moment ("how I feel, what I did, what I ate, etc.").
+Your job:
+1. Extract ONLY facts explicitly stated or clearly implied by the "Latest user note". Leave every unmentioned checkin_patch field as null, and empty arrays [] for categories not mentioned. NEVER fabricate unmentioned numbers or activities, and NEVER re-extract meals, workouts, impulses, joy activities, or additive deltas already logged in earlier turns of the thread.
+2. Field rules:
+   - wake_time: 24-hour "HH:MM" (e.g. "07:15").
+   - morning_phone_minutes: ONLY for phone scrolling in bed right after waking (0 if they say phone-free morning).
+   - screen_time_minutes: ONLY for total overall daily screen time (e.g. "2h 15m screen time" -> 135).
+   - energy_level, mood_score, sleep_quality (1=very low, 5=great); soreness_level (1=fresh, 5=very sore). Infer mood/energy gently when they clearly describe feelings (e.g. "feeling great and energized" -> energy 4-5, mood 4-5; "sluggish and stressed" -> energy 2, mood 2).
+   - water_oz_delta: ADDITIVE ounces consumed in this note (1 glass ~= 8 oz, 1 bottle ~= 16-24 oz).
+   - steps_delta: ADDITIVE steps (e.g. 10-min walk ~= 1000 steps, 20-min walk ~= 2000 steps). Use steps_total ONLY if they explicitly state their full-day total.
+   - mindfulness_minutes_delta: ADDITIVE meditation/breathing/silence minutes.
+   - gratitude_note: ONLY if they express gratitude/appreciation.
+   - journal_snippet: Brief 1-sentence reflection ONLY if they shared meaningful feelings, thoughts, or life context (otherwise null).
+   - meals: Estimate realistic macros (protein_g, calories, fiber_g, veggie_servings, quality_tag, meal_slot based on description or localTime).
+   - workouts: ONLY log if they actually completed exercise/training (NOT just planning to).
+   - impulses: Log slips, cravings, doomscrolling loops, or urges surfed.
+   - joy_activities: Log restorative hobbies, reading, music, social time, or nature walks done for joy.
+   - dopamine_habits_to_add: Include any of the 30 valid habit IDs clearly performed today (healing, neutral, or drains like reels_tiktok_3h, midnight_doomscroll, notifications_3m, late_coffee, physical_book, walk_no_headphones, cook_whole_meals, phone_other_room, silence_15m, etc.).
+3. warm_reply: One short, warm, grounded sentence (<= 20 words) acknowledging what was logged.
+4. follow_up_questions: Ask 1 or 2 gentle, time-of-day-aware follow-up questions about important gaps in currentState (morning: sleep/phone-in-bed/sunlight/gratitude; midday: water/protein/workout; evening: screen time/win of day/unwind) or quick clarifications, each with 2-4 concise 1-tap quick_replies (e.g. "7.5h sleep", "0m phone-free", "+16 oz water", "Skip"). If conversationHistory already has >= 2 turns or most key fields for this time of day are filled, return 0-1 question so it never feels pushy.`;
+
+      const historyBlock =
+        history.length > 0
+          ? `Recent quick-log thread (already applied - DO NOT re-extract items from here):\n${history
+              .map(
+                (h: { role?: string; text?: string }) =>
+                  `${h.role === 'assistant' ? 'Assistant' : 'User'}: ${String(h.text || '')}`
+              )
+              .join('\n')}\n\n`
+          : '';
+
+      const userPrompt = `Local date: ${localDate} | Local time: ${localTime}
+Today's already-logged state: ${JSON.stringify(currentState)}
+${historyBlock}Latest user note:
+"""
+${noteText}
+"""`;
+
+      const parserModels = ['gemini-4-hydrogen', 'gemini-3.5-flash-lite'];
+      let parsed: Record<string, unknown> | null = null;
+      let usedModel = parserModels[0];
+      let lastErr = '';
+
+      for (const m of parserModels) {
+        try {
+          const cfg = resolveGeminiConfig(m, m !== parserModels[0]);
+          const interaction = await ai.interactions.create(
+            {
+              model: cfg.apiModel,
+              store: false,
+              system_instruction: quickLogSystemPrompt,
+              input: userPrompt,
+              ...(cfg.generationConfig ? { generation_config: cfg.generationConfig } : {}),
+              response_format: {
+                type: 'text',
+                mime_type: 'application/json',
+                schema: quickLogSchema,
+              },
+            },
+            { maxRetries: 0, timeout: 25000 }
+          );
+          const raw = (interaction.output_text || '').trim();
+          parsed = JSON.parse(raw);
+          usedModel = m;
+          break;
+        } catch (err) {
+          lastErr = err instanceof Error ? err.message : String(err);
+        }
+      }
+
+      if (!parsed) {
+        return jsonResp({
+          ok: false,
+          error: `Could not parse your note right now: ${lastErr}`,
+        });
+      }
+
+      const rawPatch = (
+        parsed.checkin_patch && typeof parsed.checkin_patch === 'object'
+          ? parsed.checkin_patch
+          : {}
+      ) as Record<string, unknown>;
+
+      const clampInt = (v: unknown, min: number, max: number) => {
+        if (v === null || v === undefined || v === '') return null;
+        const n = Math.round(Number(v));
+        return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : null;
+      };
+      const clampNum = (v: unknown, min: number, max: number) => {
+        if (v === null || v === undefined || v === '') return null;
+        const n = Math.round(Number(v) * 10) / 10;
+        return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : null;
+      };
+      const cleanStr = (v: unknown, maxLen = 400) => {
+        if (typeof v !== 'string') return null;
+        const s = v.trim();
+        return s.length > 0 ? s.slice(0, maxLen) : null;
+      };
+
+      const rawWake = cleanStr(rawPatch.wake_time, 10);
+      const validWake =
+        rawWake && /^\d{1,2}:\d{2}$/.test(rawWake) ? rawWake.padStart(5, '0') : null;
+
+      const checkin_patch = {
+        wake_time: validWake,
+        morning_phone_minutes: clampInt(rawPatch.morning_phone_minutes, 0, 300),
+        sunlight_done: typeof rawPatch.sunlight_done === 'boolean' ? rawPatch.sunlight_done : null,
+        sleep_hours: clampNum(rawPatch.sleep_hours, 0, 24),
+        sleep_quality: clampInt(rawPatch.sleep_quality, 1, 5),
+        energy_level: clampInt(rawPatch.energy_level, 1, 5),
+        soreness_level: clampInt(rawPatch.soreness_level, 1, 5),
+        mood_score: clampInt(rawPatch.mood_score, 1, 5),
+        bodyweight_lbs: clampNum(rawPatch.bodyweight_lbs, 45, 595),
+        waist_inches: clampNum(rawPatch.waist_inches, 16, 79),
+        water_oz_delta: clampInt(rawPatch.water_oz_delta, 1, 200),
+        steps_delta: clampInt(rawPatch.steps_delta, 50, 50000),
+        steps_total: clampInt(rawPatch.steps_total, 0, 100000),
+        screen_time_minutes: clampInt(rawPatch.screen_time_minutes, 0, 1440),
+        phone_pickups: clampInt(rawPatch.phone_pickups, 0, 1000),
+        mindfulness_minutes_delta: clampInt(rawPatch.mindfulness_minutes_delta, 1, 240),
+        gratitude_note: cleanStr(rawPatch.gratitude_note, 300),
+        win_of_day: cleanStr(rawPatch.win_of_day, 250),
+        journal_snippet: cleanStr(rawPatch.journal_snippet, 500),
+      };
+
+      const dopamine_habits_to_add = Array.isArray(parsed.dopamine_habits_to_add)
+        ? Array.from(
+            new Set(
+              parsed.dopamine_habits_to_add
+                .map((x) => String(x))
+                .filter((id) => VALID_DOPAMINE_SET.has(id))
+            )
+          )
+        : [];
+
+      const VALID_SLOTS = new Set(['breakfast', 'lunch', 'dinner', 'snack', 'post_workout']);
+      const VALID_QUAL = new Set(['whole_food', 'balanced', 'treat', 'takeout']);
+      const meals = Array.isArray(parsed.meals)
+        ? parsed.meals
+            .filter((m): m is Record<string, unknown> => Boolean(m) && typeof m === 'object')
+            .map((m) => ({
+              meal_slot: VALID_SLOTS.has(String(m.meal_slot)) ? String(m.meal_slot) : 'snack',
+              description: String(m.description || '').trim().slice(0, 220),
+              protein_g: Math.max(0, Math.round(Number(m.protein_g) || 0)),
+              calories: Math.max(0, Math.round(Number(m.calories) || 0)),
+              fiber_g: Math.max(0, Math.round(Number(m.fiber_g) || 0)),
+              veggie_servings: Math.max(0, Math.round((Number(m.veggie_servings) || 0) * 2) / 2),
+              quality_tag: VALID_QUAL.has(String(m.quality_tag))
+                ? String(m.quality_tag)
+                : 'balanced',
+              ai_estimated: true,
+            }))
+            .filter((m) => m.description.length > 0)
+        : [];
+
+      const VALID_SPLITS = new Set(['push', 'pull', 'legs', 'core', 'rescue', 'cardio', 'custom']);
+      const workouts = Array.isArray(parsed.workouts)
+        ? parsed.workouts
+            .filter((w): w is Record<string, unknown> => Boolean(w) && typeof w === 'object')
+            .map((w) => ({
+              split_key: VALID_SPLITS.has(String(w.split_key)) ? String(w.split_key) : 'custom',
+              title: String(w.title || '').trim().slice(0, 140) || 'Quick Logged Workout',
+              is_rescue: Boolean(w.is_rescue) || String(w.split_key) === 'rescue',
+              duration_minutes: Math.min(
+                360,
+                Math.max(1, Math.round(Number(w.duration_minutes) || 25))
+              ),
+              rpe: clampInt(w.rpe, 1, 10),
+              notes: String(w.notes || '').trim().slice(0, 300),
+            }))
+        : [];
+
+      const VALID_IMPULSE_TYPES = new Set([
+        'morning_phone',
+        'doomscrolling',
+        'food_craving',
+        'skip_workout',
+        'procrastination',
+        'sleep_drift',
+        'impulse_spend',
+        'late_sleep',
+        'other',
+      ]);
+      const VALID_HALT = new Set(['autopilot', 'hungry', 'angry_stressed', 'lonely_bored', 'tired']);
+      const VALID_OUTCOMES = new Set(['surfed', 'healthy_swap', 'acted']);
+      const impulses = Array.isArray(parsed.impulses)
+        ? parsed.impulses
+            .filter((i): i is Record<string, unknown> => Boolean(i) && typeof i === 'object')
+            .map((i) => ({
+              impulse_type: VALID_IMPULSE_TYPES.has(String(i.impulse_type))
+                ? String(i.impulse_type)
+                : 'other',
+              description: String(i.description || '').trim().slice(0, 260),
+              halt_trigger: VALID_HALT.has(String(i.halt_trigger))
+                ? String(i.halt_trigger)
+                : 'autopilot',
+              intensity: clampInt(i.intensity, 1, 5) ?? 3,
+              outcome: VALID_OUTCOMES.has(String(i.outcome)) ? String(i.outcome) : 'acted',
+              duration_minutes: clampInt(i.duration_minutes, 0, 600),
+              tomorrow_fix: String(i.tomorrow_fix || '').trim().slice(0, 240),
+            }))
+            .filter((i) => i.description.length > 0)
+        : [];
+
+      const joy_activities = Array.isArray(parsed.joy_activities)
+        ? parsed.joy_activities
+            .filter((j): j is Record<string, unknown> => Boolean(j) && typeof j === 'object')
+            .map((j) => ({
+              activity: String(j.activity || '').trim().slice(0, 180),
+              duration_minutes: Math.min(
+                600,
+                Math.max(1, Math.round(Number(j.duration_minutes) || 20))
+              ),
+              joy_rating: clampInt(j.joy_rating, 1, 5) ?? 4,
+              note: String(j.note || '').trim().slice(0, 240),
+            }))
+            .filter((j) => j.activity.length > 0)
+        : [];
+
+      const follow_up_questions = Array.isArray(parsed.follow_up_questions)
+        ? parsed.follow_up_questions
+            .filter((q): q is Record<string, unknown> => Boolean(q) && typeof q === 'object')
+            .slice(0, 2)
+            .map((q) => ({
+              question: String(q.question || '').trim().slice(0, 180),
+              quick_replies: Array.isArray(q.quick_replies)
+                ? q.quick_replies
+                    .map((r) => String(r || '').trim().slice(0, 48))
+                    .filter(Boolean)
+                    .slice(0, 4)
+                : [],
+            }))
+            .filter((q) => q.question.length > 0)
+        : [];
+
+      return jsonResp({
+        ok: true,
+        model: usedModel,
+        parsed: {
+          checkin_patch,
+          dopamine_habits_to_add,
+          meals,
+          workouts,
+          impulses,
+          joy_activities,
+          warm_reply: String(parsed.warm_reply || 'Logged cleanly into your day.').trim(),
+          follow_up_questions,
+        },
+      });
+    }
+
+    // =========================================================================
     // ACTION: chat (Kitchen Chef, Workout Planner, Urge Surfing & Monk Coach)
     // =========================================================================
     const rawMessages = Array.isArray(body?.messages) ? body.messages : [];
