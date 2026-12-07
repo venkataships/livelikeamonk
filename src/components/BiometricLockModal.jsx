@@ -60,13 +60,25 @@ export default function BiometricLockModal({
     `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
 
   const handleToggleOrTimeReminder = async (key, patch) => {
-    const next =
-      key === 'autopilotInterrupts'
-        ? { ...reminders, autopilotInterrupts: Boolean(patch) }
-        : {
-            ...reminders,
-            [key]: { ...reminders[key], ...patch },
-          };
+    let next;
+    if (key === 'fullPack') {
+      next = {
+        ...reminders,
+        morning: { ...reminders.morning, enabled: true },
+        midday: { ...reminders.midday, enabled: true },
+        workout: { ...reminders.workout, enabled: true },
+        evening: { ...reminders.evening, enabled: true },
+        bedtime: { ...reminders.bedtime, enabled: true },
+        autopilotInterrupts: true,
+      };
+    } else if (key === 'autopilotInterrupts') {
+      next = { ...reminders, autopilotInterrupts: Boolean(patch) };
+    } else {
+      next = {
+        ...reminders,
+        [key]: { ...reminders[key], ...patch },
+      };
+    }
     setReminders(next);
     setError('');
     setNotice('');
@@ -79,6 +91,8 @@ export default function BiometricLockModal({
             ? `Scheduled ${res.scheduledCount} daily iPhone reminder${res.scheduledCount === 1 ? '' : 's'}!`
             : 'Daily iPhone reminders paused.'
         );
+      } else if (key === 'fullPack') {
+        setNotice('Full Accountability Pack saved (active inside native iPhone app).');
       } else if (key === 'autopilotInterrupts') {
         setNotice(
           next.autopilotInterrupts
@@ -350,20 +364,30 @@ export default function BiometricLockModal({
 
         {/* iPhone Daily Reminders (Local Notifications) */}
         <div className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-4 space-y-3 text-xs">
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 font-semibold text-zinc-100">
               <Bell className="h-3.5 w-3.5 text-amber-400" />
               <span>iPhone Daily Reminders (Local Notifications)</span>
             </div>
-            {nativeMode && (
+            <div className="flex items-center gap-1.5">
               <button
                 type="button"
-                onClick={handleTestNotification}
-                className="rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-[11px] text-zinc-200 hover:bg-zinc-800"
+                disabled={savingReminders}
+                onClick={() => handleToggleOrTimeReminder('fullPack')}
+                className="rounded-lg bg-emerald-500 px-2.5 py-1 text-[11px] font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-50"
               >
-                Test Notification (3s)
+                Enable Full Accountability Pack
               </button>
-            )}
+              {nativeMode && (
+                <button
+                  type="button"
+                  onClick={handleTestNotification}
+                  className="rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-[11px] text-zinc-200 hover:bg-zinc-800"
+                >
+                  Test (3s)
+                </button>
+              )}
+            </div>
           </div>
 
           {!nativeMode && (
@@ -375,9 +399,11 @@ export default function BiometricLockModal({
 
           <div className="space-y-2.5">
             {[
-              { key: 'morning', label: 'Morning Check-In & Sunlight' },
-              { key: 'workout', label: 'Never Miss Twice Workout Nudge' },
-              { key: 'bedtime', label: 'Charge Phone Outside Bedroom' },
+              { key: 'morning', label: 'Morning Gameplan (8:30 AM)' },
+              { key: 'midday', label: 'Midday Focus & Market Check (1:30 PM)' },
+              { key: 'workout', label: 'Never Miss Twice Workout (6:30 PM)' },
+              { key: 'evening', label: 'Evening Debrief & Quick Dump (8:30 PM)' },
+              { key: 'bedtime', label: 'Phone Outside Bedroom (10:15 PM)' },
             ].map((item) => {
               const cfg = reminders[item.key];
               return (

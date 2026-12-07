@@ -10,9 +10,17 @@ export const DEFAULT_REMINDERS = {
     id: 101,
     enabled: false,
     hour: 8,
-    minute: 0,
-    title: 'Morning Monk Check-In',
-    body: 'Drink water + get 2 mins of sunlight before scrolling your phone.',
+    minute: 30,
+    title: 'Morning Monk Gameplan',
+    body: 'Phone-free start + sunlight + water. Pick your #1 work block & 15m stocks timer rule.',
+  },
+  midday: {
+    id: 104,
+    enabled: false,
+    hour: 13,
+    minute: 30,
+    title: 'Midday Accountability Check',
+    body: 'Close open charts after your timer. Log lunch protein, drink water & protect your afternoon work block.',
   },
   workout: {
     id: 102,
@@ -20,7 +28,15 @@ export const DEFAULT_REMINDERS = {
     hour: 18,
     minute: 30,
     title: 'Never Miss Twice',
-    body: 'Log today’s Push/Pull/Legs/Core session (or a 15-Min Rescue) and hit your protein!',
+    body: 'Time to move — hit today’s Push/Pull/Legs/Core session (or a 15-Min Rescue) + a walk without headphones.',
+  },
+  evening: {
+    id: 105,
+    enabled: false,
+    hour: 20,
+    minute: 30,
+    title: 'Evening Monk Debrief',
+    body: 'Drop a 2-sentence Quick Life Dump (food, screen time, win of the day) so tomorrow starts clear.',
   },
   bedtime: {
     id: 103,
@@ -28,7 +44,7 @@ export const DEFAULT_REMINDERS = {
     hour: 22,
     minute: 15,
     title: 'Phone-Free Morning Prep',
-    body: 'Plug your phone in across the room tonight for a calm, scroll-free morning.',
+    body: 'Plug your phone in outside the bedroom tonight to lock in tomorrow’s calm start.',
   },
   autopilotInterrupts: false,
 };
@@ -144,7 +160,7 @@ export async function saveAndScheduleReminders(settings) {
     throw new Error('Notification permission was not granted in iOS Settings.');
   }
 
-  const coreKeys = ['morning', 'workout', 'bedtime'];
+  const coreKeys = ['morning', 'midday', 'workout', 'evening', 'bedtime'];
   const cancelIds = [
     ...coreKeys.map((k) => ({ id: DEFAULT_REMINDERS[k].id })),
     ...AUTOPILOT_INTERRUPTS.map((r) => ({ id: r.id })),
@@ -169,7 +185,12 @@ export async function saveAndScheduleReminders(settings) {
     }));
 
   if (settings.autopilotInterrupts) {
+    const middayAt1330 =
+      Boolean(settings.midday?.enabled) &&
+      Number(settings.midday?.hour) === 13 &&
+      Number(settings.midday?.minute) === 30;
     for (const item of AUTOPILOT_INTERRUPTS) {
+      if (middayAt1330 && item.id === 202) continue;
       toSchedule.push({
         id: item.id,
         title: item.title,
