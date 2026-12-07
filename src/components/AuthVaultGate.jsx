@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ShieldCheck,
   Lock,
@@ -15,6 +15,11 @@ import { supabase, isSupabaseConfigured } from '../lib/supabase';
 
 export default function AuthVaultGate({ children }) {
   const [phase, setPhase] = useState('loading');
+  const phaseRef = useRef('loading');
+  const setVaultPhase = useCallback((nextPhase) => {
+    phaseRef.current = nextPhase;
+    setPhase(nextPhase);
+  }, []);
   // phases: 'loading' | 'unconfigured' | 'claim_owner' | 'login' | 'mfa_challenge' | 'password_recovery' | 'ready'
 
   const [session, setSession] = useState(null);
@@ -34,15 +39,13 @@ export default function AuthVaultGate({ children }) {
 
   const evaluateVaultState = useCallback(async (overrideSession) => {
     if (!isSupabaseConfigured || !supabase) {
-      setPhase('unconfigured');
+      setVaultPhase('unconfigured');
       return;
     }
 
+    let activeSession = null;
     try {
-      const { data: statusData, error: rpcErr } = await supabase.rpc('get_vault_status');
-      const vStatus = !rpcErr && statusData ? statusData : { is_claimed: true, is_owner: false };
-
-      const activeSession =
+      activeSession =
         overrideSession !== undefined
           ? overrideSession
           : (await supabase.auth.getSession()).data?.session || null;
@@ -53,7 +56,9 @@ export default function AuthVaultGate({ children }) {
         if (activeSession?.user?.is_anonymous) {
           await supabase.auth.signOut();
         }
-        setPhase(vStatus.is_claimed ? 'login' : 'claim_owner');
+        const { data: statusData, error: rpcErr } = await supabase.rpc('get_vault_status');
+        const vStatus = !rpcErr && statusData ? statusData : { is_claimed: true, is_owner: false };
+        setVaultPhase(vStatus.is_claimed ? 'login' : 'claim_owner');
         return;
       }
 
@@ -61,7 +66,7 @@ export default function AuthVaultGate({ children }) {
       if (authedStatus && !authedStatus.is_owner) {
         await supabase.auth.signOut();
         setError('Access denied: LiveLikeAMonk is permanently locked to its single owner.');
-        setPhase('login');
+        setVaultPhase('login');
         return;
       }
 
@@ -78,16 +83,26 @@ export default function AuthVaultGate({ children }) {
       });
 
       if (aal?.nextLevel === 'aal2' && aal?.currentLevel !== 'aal2') {
-        setPhase('mfa_challenge');
+        setVaultPhase('mfa_challenge');
         return;
       }
 
-      setPhase('ready');
+      setVaultPhase('ready');
     } catch (err) {
+      // Never kick a persisted active session back to login on a transient offline/wake network blip
+      if (activeSession && !activeSession.user?.is_anonymous) {
+        if (phaseRef.current === 'ready' || activeSession.user?.aal === 'aal2') {
+          setVaultPhase('ready');
+          setTimeout(() => {
+            evaluateVaultState();
+          }, 3000);
+          return;
+        }
+      }
       setError(err?.message || 'Unable to verify vault security state.');
-      setPhase('login');
+      setVaultPhase('login');
     }
-  }, []);
+  }, [setVaultPhase]);
 
   useEffect(() => {
     evaluateVaultState();

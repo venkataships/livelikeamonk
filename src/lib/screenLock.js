@@ -94,8 +94,8 @@ export function setPersistedScreenLocked(locked) {
 export async function isPlatformBiometricSupported() {
   try {
     if (Capacitor.isNativePlatform()) {
-      const res = await NativeBiometric.isAvailable();
-      return Boolean(res?.isAvailable);
+      const res = await NativeBiometric.isAvailable({ useFallback: true });
+      return Boolean(res?.isAvailable || res?.deviceIsSecure);
     }
     if (
       typeof window === 'undefined' ||
@@ -113,7 +113,17 @@ export async function isPlatformBiometricSupported() {
 export function getSavedBiometricCredential(userId) {
   try {
     const raw = localStorage.getItem(BIOMETRIC_CRED_KEY);
-    if (!raw) return null;
+    if (!raw) {
+      if (Capacitor.isNativePlatform()) {
+        return {
+          mode: 'native',
+          credentialId: 'native-biometric',
+          userId: userId || null,
+          rpId: 'native',
+        };
+      }
+      return null;
+    }
     const parsed = JSON.parse(raw);
     if (!parsed?.credentialId) return null;
     if (userId && parsed.userId && parsed.userId !== userId) return null;
@@ -212,18 +222,36 @@ export async function registerDeviceBiometric(user) {
 }
 
 export async function verifyDeviceBiometric(userId) {
-  const saved = getSavedBiometricCredential(userId);
-  if (!saved) {
-    throw new Error('Face ID / Touch ID is not enabled on this device yet.');
-  }
-
   if (Capacitor.isNativePlatform()) {
     await NativeBiometric.verifyIdentity({
       reason: 'Unlock LiveLikeAMonk',
       title: 'LiveLikeAMonk',
       useFallback: true,
+      maxAttempts: 3,
     });
+    try {
+      const existing = localStorage.getItem(BIOMETRIC_CRED_KEY);
+      if (!existing && userId) {
+        localStorage.setItem(
+          BIOMETRIC_CRED_KEY,
+          JSON.stringify({
+            mode: 'native',
+            credentialId: 'native-biometric',
+            userId,
+            rpId: 'native',
+            createdAt: new Date().toISOString(),
+          })
+        );
+      }
+    } catch {
+      // Ignore storage errors
+    }
     return true;
+  }
+
+  const saved = getSavedBiometricCredential(userId);
+  if (!saved) {
+    throw new Error('Face ID / Touch ID is not enabled on this device yet.');
   }
 
   const challenge = new Uint8Array(32);
