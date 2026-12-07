@@ -266,7 +266,10 @@ html.light .bg-fuchsia-400 {
 
 html.light .text-emerald-100,
 html.light .text-emerald-200,
-html.light .text-emerald-300 {
+html.light .text-emerald-200\/80,
+html.light .text-emerald-300,
+html.light .text-emerald-300\/80,
+html.light .text-emerald-300\/90 {
   color: #047857 !important;
 }
 html.light .text-emerald-400,
@@ -295,6 +298,7 @@ html.light .text-rose-400 {
 
 html.light .text-sky-100,
 html.light .text-sky-200,
+html.light .text-sky-200\/85,
 html.light .text-sky-300 {
   color: #0369a1 !important;
 }
