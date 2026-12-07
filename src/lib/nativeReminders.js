@@ -30,7 +30,59 @@ export const DEFAULT_REMINDERS = {
     title: 'Phone-Free Morning Prep',
     body: 'Plug your phone in across the room tonight for a calm, scroll-free morning.',
   },
+  autopilotInterrupts: false,
 };
+
+export const AUTOPILOT_INTERRUPTS = [
+  {
+    id: 201,
+    hour: 11,
+    minute: 0,
+    timeLabel: '11:00 AM',
+    title: 'Autopilot Check',
+    body: 'What am I avoiding right now by doing what I’m doing?',
+  },
+  {
+    id: 202,
+    hour: 13,
+    minute: 30,
+    timeLabel: '1:30 PM',
+    title: 'Autopilot Check',
+    body: 'If someone filmed the last two hours, what would they conclude I want from my life?',
+  },
+  {
+    id: 203,
+    hour: 15,
+    minute: 15,
+    timeLabel: '3:15 PM',
+    title: 'Direction Check',
+    body: 'Am I moving toward the life I hate or the life I want?',
+  },
+  {
+    id: 204,
+    hour: 17,
+    minute: 0,
+    timeLabel: '5:00 PM',
+    title: 'Priority Check',
+    body: 'What’s the most important thing I’m pretending isn’t important?',
+  },
+  {
+    id: 205,
+    hour: 19,
+    minute: 30,
+    timeLabel: '7:30 PM',
+    title: 'Identity Check',
+    body: 'What did I do today out of identity protection rather than genuine desire?',
+  },
+  {
+    id: 206,
+    hour: 21,
+    minute: 0,
+    timeLabel: '9:00 PM',
+    title: 'Aliveness Check',
+    body: 'When did I feel most alive today? When did I feel most drained?',
+  },
+];
 
 export async function triggerLightHaptic() {
   if (!Capacitor.isNativePlatform()) return;
@@ -59,7 +111,11 @@ export function loadReminderSettings() {
     const parsed = JSON.parse(raw);
     const out = structuredClone(DEFAULT_REMINDERS);
     for (const key of Object.keys(DEFAULT_REMINDERS)) {
-      if (parsed?.[key]) {
+      if (key === 'autopilotInterrupts') {
+        out.autopilotInterrupts = Boolean(parsed?.autopilotInterrupts);
+        continue;
+      }
+      if (typeof DEFAULT_REMINDERS[key] === 'object' && parsed?.[key]) {
         const h = Number(parsed[key].hour);
         const m = Number(parsed[key].minute);
         out[key] = {
@@ -88,11 +144,16 @@ export async function saveAndScheduleReminders(settings) {
     throw new Error('Notification permission was not granted in iOS Settings.');
   }
 
-  const ids = Object.values(DEFAULT_REMINDERS).map((r) => ({ id: r.id }));
-  await LocalNotifications.cancel({ notifications: ids }).catch(() => {});
+  const coreKeys = ['morning', 'workout', 'bedtime'];
+  const cancelIds = [
+    ...coreKeys.map((k) => ({ id: DEFAULT_REMINDERS[k].id })),
+    ...AUTOPILOT_INTERRUPTS.map((r) => ({ id: r.id })),
+  ];
+  await LocalNotifications.cancel({ notifications: cancelIds }).catch(() => {});
 
-  const toSchedule = Object.values(settings)
-    .filter((r) => r.enabled)
+  const toSchedule = coreKeys
+    .map((k) => settings[k])
+    .filter((r) => r && typeof r === 'object' && r.enabled)
     .map((r) => ({
       id: r.id,
       title: r.title,
@@ -106,6 +167,24 @@ export async function saveAndScheduleReminders(settings) {
         allowWhileIdle: true,
       },
     }));
+
+  if (settings.autopilotInterrupts) {
+    for (const item of AUTOPILOT_INTERRUPTS) {
+      toSchedule.push({
+        id: item.id,
+        title: item.title,
+        body: item.body,
+        schedule: {
+          on: {
+            hour: item.hour,
+            minute: item.minute,
+          },
+          repeats: true,
+          allowWhileIdle: true,
+        },
+      });
+    }
+  }
 
   if (toSchedule.length > 0) {
     await LocalNotifications.schedule({ notifications: toSchedule });

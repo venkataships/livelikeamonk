@@ -305,6 +305,10 @@ Deno.serve(async (req: Request) => {
             type: 'array',
             items: { type: 'string', enum: VALID_DOPAMINE_IDS },
           },
+          completed_levers_to_mark: {
+            type: 'array',
+            items: { type: 'string' },
+          },
           meals: {
             type: 'array',
             items: {
@@ -425,6 +429,7 @@ Deno.serve(async (req: Request) => {
         required: [
           'checkin_patch',
           'dopamine_habits_to_add',
+          'completed_levers_to_mark',
           'meals',
           'workouts',
           'impulses',
@@ -453,8 +458,32 @@ Your job:
    - impulses: Log non-morning-phone slips, cravings, doomscrolling loops, work distractions (like trading), or urges surfed. Set occurred_time to the approximate 24-hour "HH:MM" when the event actually happened (e.g. "09:30" for morning trading, "14:00" for afternoon, "23:30" for late night), or null if unknown — NOT the current localTime unless it just happened right now.
    - joy_activities: Log restorative hobbies, reading, music, social time, or nature walks done for joy.
    - dopamine_habits_to_add: Include any of the 30 valid habit IDs clearly performed today (healing, neutral, or drains like reels_tiktok_3h, midnight_doomscroll, notifications_3m, late_coffee, physical_book, walk_no_headphones, cook_whole_meals, phone_other_room, silence_15m, etc.).
-3. warm_reply: One short, warm, grounded sentence (<= 20 words) acknowledging what was logged.
-4. follow_up_questions: Ask 1 or 2 gentle, time-of-day-aware follow-up questions about important gaps in currentState (morning: sleep/phone-in-bed/sunlight/gratitude; midday: water/protein/workout; evening: screen time/win of day/unwind) or quick clarifications, each with 2-4 concise 1-tap quick_replies (e.g. "7.5h sleep", "0m phone-free", "+16 oz water", "Skip"). If conversationHistory already has >= 2 turns or most key fields for this time of day are filled, return 0-1 question so it never feels pushy.`;
+   - completed_levers_to_mark: If the user clearly completed one or more of their daily_levers listed in their Life Game / currentState, include the EXACT string(s) from daily_levers. Never invent levers not listed in daily_levers.
+3. warm_reply: One short, warm, grounded sentence (<= 20 words) acknowledging what was logged (using gentle cybernetic steering if their Life Game is set, without lecturing).
+4. follow_up_questions: Ask 1 or 2 gentle, time-of-day-aware follow-up questions about important gaps in currentState (or remaining daily_levers / Life Game constraints when relevant), each with 2-4 concise 1-tap quick_replies (e.g. "7.5h sleep", "0m phone-free", "+16 oz water", "Skip"). If conversationHistory already has >= 2 turns or most key fields for this time of day are filled, return 0-1 question so it never feels pushy.`;
+
+      const profileLifeGame =
+        profileCheck.data &&
+        typeof profileCheck.data.life_game === 'object' &&
+        profileCheck.data.life_game !== null
+          ? (profileCheck.data.life_game as Record<string, unknown>)
+          : {};
+      const validDailyLevers: string[] = Array.isArray(profileLifeGame.daily_levers)
+        ? profileLifeGame.daily_levers.map((x) => String(x || '').trim()).filter(Boolean)
+        : Array.isArray((currentState as { daily_levers?: unknown[] }).daily_levers)
+        ? (currentState as { daily_levers: unknown[] }).daily_levers
+            .map((x) => String(x || '').trim())
+            .filter(Boolean)
+        : [];
+      const validDailyLeversSet = new Set(validDailyLevers);
+
+      const lifeGameBlock =
+        Object.keys(profileLifeGame).length > 0 || validDailyLevers.length > 0
+          ? `User's 6-Part Life Game: ${JSON.stringify({
+              ...profileLifeGame,
+              ...(validDailyLevers.length > 0 ? { daily_levers: validDailyLevers } : {}),
+            })}\n`
+          : '';
 
       const historyBlock =
         history.length > 0
@@ -468,7 +497,7 @@ Your job:
 
       const userPrompt = `Local date: ${localDate} | Local time: ${localTime}
 Today's already-logged state: ${JSON.stringify(currentState)}
-${historyBlock}Latest user note:
+${lifeGameBlock}${historyBlock}Latest user note:
 """
 ${noteText}
 """`;
@@ -566,6 +595,16 @@ ${noteText}
               parsed.dopamine_habits_to_add
                 .map((x) => String(x))
                 .filter((id) => VALID_DOPAMINE_SET.has(id))
+            )
+          )
+        : [];
+
+      const completed_levers_to_mark = Array.isArray(parsed.completed_levers_to_mark)
+        ? Array.from(
+            new Set(
+              parsed.completed_levers_to_mark
+                .map((x) => String(x || '').trim())
+                .filter((lever) => validDailyLeversSet.has(lever))
             )
           )
         : [];
@@ -688,6 +727,7 @@ ${noteText}
         parsed: {
           checkin_patch,
           dopamine_habits_to_add,
+          completed_levers_to_mark,
           meals,
           workouts,
           impulses,
@@ -842,6 +882,7 @@ ${noteText}
       '3. HALT Urge Surfing & Zero Guilt: When helping with impulses (late-night cravings, skipping workouts, doomscrolling), identify HALT triggers (Hungry, Angry/Stressed, Lonely/Bored, Tired) and suggest a concrete 5–10 minute reset or healthy swap.',
       '4. Joyful Living: Treat hobbies, rest, chores reset, and small daily wins as essential pillars of a joyful life—not sterile productivity checkboxes.',
       '5. Formatting: Keep answers warm, crisp, scannable, and structured with short Markdown headings, bullets, and concrete numbers from the user’s live snapshot below. Never invent workouts or meals the user hasn’t logged.',
+      '6. Life Game & Cybernetic Steering: When `profile_targets.life_game` is populated (Vision, Anti-Vision, Identity Statement, Internal Enemy, 1-Year Mission, 1-Month Boss Fight, Daily Levers, Constraints), anchor coaching, obstacle troubleshooting, and weekly reviews in their own game rules and identity shift rather than generic tips.',
       '',
       '=== LIVE LIVELIKEAMONK SNAPSHOT (RLS-VERIFIED) ===',
       JSON.stringify(liveSnapshot),

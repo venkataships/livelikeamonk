@@ -68,6 +68,8 @@ const DEFAULT_PROFILE = {
   split_rotation: ['push', 'pull', 'legs', 'core'],
   dietary_notes: '',
   north_star: 'Strong body, calm mind, nutrient-rich meals, joyful days.',
+  life_game: {},
+  reset_protocol: {},
 };
 
 function parseHealthSyncUrl(rawUrl) {
@@ -852,6 +854,24 @@ function SanctuaryShell({ session, aalInfo, signOut }) {
       }
     }
 
+    const leversToMark = Array.isArray(parsed?.completed_levers_to_mark)
+      ? parsed.completed_levers_to_mark
+      : [];
+    if (leversToMark.length > 0) {
+      const existingLevers = Array.isArray(existingCheckin?.completed_levers)
+        ? existingCheckin.completed_levers
+        : [];
+      const mergedLevers = Array.from(new Set([...existingLevers, ...leversToMark]));
+      if (mergedLevers.length !== existingLevers.length) {
+        checkinUpdate.completed_levers = mergedLevers;
+        for (const lever of leversToMark) {
+          if (!existingLevers.includes(lever)) {
+            appliedItems.push(`Lever: ${lever}`);
+          }
+        }
+      }
+    }
+
     if (Object.keys(checkinUpdate).length > 0) {
       await handleSaveCheckin({ log_date: todayStr, ...checkinUpdate });
     }
@@ -1079,6 +1099,7 @@ function SanctuaryShell({ session, aalInfo, signOut }) {
             onSaveCheckin={handleSaveCheckin}
             onAddImpulseLog={handleAddImpulseLog}
             onApplyQuickLog={handleApplyQuickLog}
+            onOpenLifeGame={() => selectTab('mindfulness')}
             onOpenTab={setActiveTab}
             onLaunchWorkout={launchWorkout}
             onAskCoach={askCoach}
@@ -1129,8 +1150,11 @@ function SanctuaryShell({ session, aalInfo, signOut }) {
         {activeTab === 'mindfulness' && (
           <MindfulnessTab
             todayStr={todayStr}
+            profile={profile}
             checkins={checkins}
             impulseLogs={impulseLogs}
+            onSaveProfile={handleSaveProfile}
+            onOpenReminders={() => setBiometricModalOpen(true)}
             onSaveCheckin={handleSaveCheckin}
             onAddImpulseLog={handleAddImpulseLog}
             onDeleteImpulseLog={handleDeleteImpulseLog}

@@ -20,6 +20,8 @@ export default function QuickLifeDumpCard({
   workedOutToday,
   todayMeals,
   todayProteinG,
+  lifeGame,
+  completedLevers,
   onApplyQuickLog,
 }) {
   const [text, setText] = useState('');
@@ -52,8 +54,10 @@ export default function QuickLifeDumpCard({
       dopamine_habits_count: Array.isArray(todayCheckin?.dopamine_habits)
         ? todayCheckin.dopamine_habits.length
         : 0,
+      daily_levers: Array.isArray(lifeGame?.daily_levers) ? lifeGame.daily_levers : [],
+      completed_levers: Array.isArray(completedLevers) ? completedLevers : [],
     }),
-    [todayCheckin, workedOutToday, todayMeals, todayProteinG]
+    [todayCheckin, workedOutToday, todayMeals, todayProteinG, lifeGame, completedLevers]
   );
 
   const submitNote = async (noteText, isFollowUpChip = false) => {

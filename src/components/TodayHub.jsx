@@ -48,6 +48,7 @@ import {
 } from '../lib/lifeAnalytics';
 import DopamineClarityCard from './DopamineClarityCard';
 import QuickLifeDumpCard from './QuickLifeDumpCard';
+import LifeGameLeversCard from './LifeGameLeversCard';
 
 const RATING_PILLS = [1, 2, 3, 4, 5];
 
@@ -119,6 +120,7 @@ export default function TodayHub({
   onSaveCheckin,
   onAddImpulseLog,
   onApplyQuickLog,
+  onOpenLifeGame,
   onOpenTab,
   onLaunchWorkout,
   onAskCoach,
@@ -146,6 +148,7 @@ export default function TodayHub({
     sunlight_done: false,
     win_of_day: '',
     dopamine_habits: [],
+    completed_levers: [],
   });
   const [saving, setSaving] = useState(false);
   const [gratitudeSaved, setGratitudeSaved] = useState(false);
@@ -212,6 +215,9 @@ export default function TodayHub({
         dopamine_habits: Array.isArray(todayCheckin.dopamine_habits)
           ? todayCheckin.dopamine_habits
           : [],
+        completed_levers: Array.isArray(todayCheckin.completed_levers)
+          ? todayCheckin.completed_levers
+          : [],
       });
       if (st !== '') {
         setScreenHoursInput(String(Math.floor(st / 60)));
@@ -240,6 +246,7 @@ export default function TodayHub({
         sunlight_done: false,
         win_of_day: '',
         dopamine_habits: [],
+        completed_levers: [],
       });
       setScreenHoursInput('');
       setScreenMinsInput('');
@@ -371,6 +378,7 @@ export default function TodayHub({
         sunlight_done: Boolean(next.sunlight_done),
         win_of_day: next.win_of_day || '',
         dopamine_habits: Array.isArray(next.dopamine_habits) ? next.dopamine_habits : [],
+        completed_levers: Array.isArray(next.completed_levers) ? next.completed_levers : [],
       });
     } finally {
       setSaving(false);
@@ -383,6 +391,14 @@ export default function TodayHub({
       ? current.filter((id) => id !== habitId)
       : [...current, habitId];
     await quickPatch({ dopamine_habits: next });
+  };
+
+  const handleToggleLever = async (lever) => {
+    const current = Array.isArray(draft.completed_levers) ? draft.completed_levers : [];
+    const next = current.includes(lever)
+      ? current.filter((l) => l !== lever)
+      : [...current, lever];
+    await quickPatch({ completed_levers: next });
   };
 
   const handleSaveGratitude = async () => {
@@ -574,6 +590,8 @@ export default function TodayHub({
           workedOutToday={queueState.workedOutToday}
           todayMeals={todayMeals}
           todayProteinG={todayNutrition.protein_g}
+          lifeGame={profile.life_game}
+          completedLevers={draft.completed_levers}
           onApplyQuickLog={onApplyQuickLog}
         />
       )}
@@ -846,6 +864,15 @@ export default function TodayHub({
           </div>
         )}
       </section>
+
+      {/* Life Game Daily Levers (2-3 Quests) */}
+      <LifeGameLeversCard
+        lifeGame={profile.life_game}
+        completedLevers={draft.completed_levers}
+        saving={saving}
+        onToggleLever={handleToggleLever}
+        onOpenLifeGame={onOpenLifeGame || (() => onOpenTab('mindfulness'))}
+      />
 
       {/* ================================================================= */}
       {/* LAYER 2: SLEEK WORKOUT STRIP + 4 MINIMAL DAILY ANCHORS            */}

@@ -60,10 +60,13 @@ export default function BiometricLockModal({
     `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
 
   const handleToggleOrTimeReminder = async (key, patch) => {
-    const next = {
-      ...reminders,
-      [key]: { ...reminders[key], ...patch },
-    };
+    const next =
+      key === 'autopilotInterrupts'
+        ? { ...reminders, autopilotInterrupts: Boolean(patch) }
+        : {
+            ...reminders,
+            [key]: { ...reminders[key], ...patch },
+          };
     setReminders(next);
     setError('');
     setNotice('');
@@ -75,6 +78,12 @@ export default function BiometricLockModal({
           res.scheduledCount > 0
             ? `Scheduled ${res.scheduledCount} daily iPhone reminder${res.scheduledCount === 1 ? '' : 's'}!`
             : 'Daily iPhone reminders paused.'
+        );
+      } else if (key === 'autopilotInterrupts') {
+        setNotice(
+          next.autopilotInterrupts
+            ? 'Autopilot Interrupt preference saved (active inside native iPhone app).'
+            : 'Autopilot Interrupts turned off.'
         );
       }
     } catch (err) {
@@ -403,6 +412,26 @@ export default function BiometricLockModal({
                 </div>
               );
             })}
+
+            <label className="flex items-start gap-2.5 cursor-pointer rounded-lg border border-zinc-800/70 bg-zinc-950/50 px-3 py-2.5">
+              <input
+                type="checkbox"
+                disabled={savingReminders}
+                checked={Boolean(reminders.autopilotInterrupts)}
+                onChange={(e) =>
+                  handleToggleOrTimeReminder('autopilotInterrupts', e.target.checked)
+                }
+                className="mt-0.5 rounded"
+              />
+              <span className="min-w-0 flex-1">
+                <span className="block text-zinc-200 font-medium">
+                  Autopilot Interrupts (6× Daily Pattern Breaks)
+                </span>
+                <span className="block text-[10px] text-zinc-400 mt-0.5">
+                  11:00 AM · 1:30 PM · 3:15 PM · 5:00 PM · 7:30 PM · 9:00 PM
+                </span>
+              </span>
+            </label>
           </div>
         </div>
 

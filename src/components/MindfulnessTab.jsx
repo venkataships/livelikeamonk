@@ -10,6 +10,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { formatShortDate, shiftDateStr } from '../lib/lifeAnalytics';
+import LifeGameResetSection from './LifeGameResetSection';
 
 const HALT_META = {
   autopilot: {
@@ -91,8 +92,11 @@ const QUICK_MOMENT_PRESETS = [
 
 export default function MindfulnessTab({
   todayStr,
+  profile,
   checkins,
   impulseLogs,
+  onSaveProfile,
+  onOpenReminders,
   onSaveCheckin,
   onAddImpulseLog,
   onDeleteImpulseLog,
@@ -272,6 +276,15 @@ export default function MindfulnessTab({
           </button>
         </div>
       </div>
+
+      {/* 6-Part Life Game & Guided 1-Day Reset Protocol */}
+      {onSaveProfile && (
+        <LifeGameResetSection
+          profile={profile}
+          onSaveProfile={onSaveProfile}
+          onOpenReminders={onOpenReminders}
+        />
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         {/* Left: Daily Monk Journal & Gratitude */}
